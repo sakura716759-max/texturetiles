@@ -57,10 +57,11 @@ def _load_a_module():
             module = importlib.import_module("src.a_model")
             if not callable(getattr(module, "generate_texture", None)):
                 raise AttributeError("src/a_model.py 缺少 generate_texture(material, seed, mode)")
+            module.validate_models()
             _model_module = module
             _import_error = None
-        except ModuleNotFoundError:
-            _import_error = "尚未提供 src/a_model.py"
+        except ModuleNotFoundError as exc:
+            _import_error = f"缺少依赖 {exc.name}，请用项目环境启动"
         except Exception as exc:  # noqa: BLE001
             _import_error = f"{type(exc).__name__}: {exc}"
             _model_module = None
@@ -74,7 +75,7 @@ def model_status() -> dict:
     if available:
         label = getattr(module, "MODEL_LABEL", "成员 A 的纹理生成器")
         version = str(getattr(module, "MODEL_VERSION", "a-model"))
-        note = "已接入成员 A 的生成函数 generate_texture(material, seed, mode)。"
+        note = "已接入两套训练权重，点击“三组对照”即可同时查看两版结果和参考图。"
     else:
         label = "未接入成员 A 的模型"
         version = "placeholder"
@@ -158,8 +159,8 @@ def generate_texture(
     if module is not None:
         cache_key = (material, mode, seed, _module_fingerprint())
         with _cache_lock:
-            cached = _cache.get(cache_key)
-        if cached is None:
+            image = _cache.get(cache_key)
+        if image is None:
             raw_result = module.generate_texture(material, seed, mode)
             image = _to_pil_image(raw_result)
             with _cache_lock:

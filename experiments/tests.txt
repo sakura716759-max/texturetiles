@@ -1,0 +1,38 @@
+test_blurred_fixture_is_rejected (test_core.DataPreprocessingTests.test_blurred_fixture_is_rejected) ... ok
+test_preprocess_rejects_low_quality_by_default (test_core.DataPreprocessingTests.test_preprocess_rejects_low_quality_by_default) ... ok
+test_preprocess_writes_requested_size (test_core.DataPreprocessingTests.test_preprocess_writes_requested_size) ... ok
+test_reference_is_128_rgb_png (test_core.DataPreprocessingTests.test_reference_is_128_rgb_png) ... ok
+test_reference_passes_quality_gate (test_core.DataPreprocessingTests.test_reference_passes_quality_gate) ... ok
+test_shadowed_fixture_is_rejected (test_core.DataPreprocessingTests.test_shadowed_fixture_is_rejected) ... ok
+test_adapter_accepts_numpy_from_member_a (test_core.GenerationTests.test_adapter_accepts_numpy_from_member_a)
+用一个假模块验证 A 的 numpy 返回值和缓存逻辑，不依赖真实权重。 ... ok
+test_bad_input_rejected (test_core.GenerationTests.test_bad_input_rejected) ... ok
+test_different_seeds_differ (test_core.GenerationTests.test_different_seeds_differ) ... ok
+test_model_status_is_serializable (test_core.GenerationTests.test_model_status_is_serializable) ... ok
+test_modes_can_both_generate (test_core.GenerationTests.test_modes_can_both_generate) ... ok
+test_same_seed_is_deterministic (test_core.GenerationTests.test_same_seed_is_deterministic) ... ok
+test_export_has_attachment_header (test_core.ServerTests.test_export_has_attachment_header) ... ok
+test_generate_returns_four_images (test_core.ServerTests.test_generate_returns_four_images) ... ok
+test_health_and_config (test_core.ServerTests.test_health_and_config) ... ok
+test_invalid_requests_return_400 (test_core.ServerTests.test_invalid_requests_return_400) ... ok
+test_path_traversal_is_blocked (test_core.ServerTests.test_path_traversal_is_blocked) ... ok
+test_export_name_contains_material_seed_mode (test_core.TextureOperationTests.test_export_name_contains_material_seed_mode) ... ok
+test_rotate_half_is_wrap_not_crop (test_core.TextureOperationTests.test_rotate_half_is_wrap_not_crop) ... ok
+test_tile_blocks_are_identical (test_core.TextureOperationTests.test_tile_blocks_are_identical) ... ok
+test_tile_is_three_by_three (test_core.TextureOperationTests.test_tile_is_three_by_three) ... ok
+test_cpu_determinism_and_diversity (test_experiment.IntegrationTests.test_cpu_determinism_and_diversity) ... ok
+test_live_comparison (test_experiment.IntegrationTests.test_live_comparison) ... ok
+test_gram_is_spatially_invariant (test_experiment.NetworkTests.test_gram_is_spatially_invariant) ... ok
+test_mismatched_training_rejected (test_experiment.NetworkTests.test_mismatched_training_rejected) ... ok
+test_only_padding_differs (test_experiment.NetworkTests.test_only_padding_differs) ... ok
+test_flat_is_not_perfect (test_experiment.SeamTests.test_flat_is_not_perfect) ... ok
+test_input_shape (test_experiment.SeamTests.test_input_shape) ... ok
+test_periodic_and_jump (test_experiment.SeamTests.test_periodic_and_jump) ... ok
+test_wraparound_no_unsigned_underflow (test_experiment.SeamTests.test_wraparound_no_unsigned_underflow) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 9.102s
+
+OK
+
+TOTAL=30 FAILURES=0 ERRORS=0
