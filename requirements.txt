@@ -1,0 +1,11 @@
+# 运行界面（无模型权重时，仅需 NumPy + Pillow；有模型权重时再加 PyTorch）
+numpy>=1.26
+Pillow>=10.0
+torch>=2.0
+torchvision>=0.15
+
+# 仅重新生成参考图数据卡片时需要（当前参考图已随包提供）
+# scikit-image>=0.22
+
+# 测试
+# 使用 Python 标准库 unittest，不需要 pytest

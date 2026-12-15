@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>可平铺游戏地表纹理生成系统 · TextureTiles</title>
+  <meta name="description" content="从一张真实地表照片生成可平铺的 128×128 游戏地表纹理，支持换种子、3×3 平铺预览与 PNG 导出。">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="TextureTiles 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </span>
+        <span class="brand-text">
+          <span class="brand-overline">TextureTiles · 游戏地表纹理实验室</span>
+          <strong>可平铺游戏地表纹理生成系统</strong>
+        </span>
+      </a>
+      <div class="topbar-right">
+        <span class="course-tag">人工智能导论 · 自主实验 · 第 4 题</span>
+        <span class="model-pill" id="modelPill">
+          <span class="pill-dot"></span>
+          <span id="modelPillText">正在检查模型…</span>
+        </span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="kicker">DATA → MODEL → TILE</p>
+          <h1>一张真实地表照片，<br>变成可以反复铺设的游戏贴图。</h1>
+          <p class="hero-lede">
+            选择材质、换一个随机种子，AI 会生成一张新的
+            <strong>128 × 128</strong> 彩色贴图。把同一张贴图横竖各铺三次，
+            接缝会像它在游戏地图里那样直接暴露出来。
+          </p>
+        </div>
+        <ol class="workflow" aria-label="使用流程">
+          <li><span>01</span><div><strong>选材质</strong><small>第一版：灰色碎石</small></div></li>
+          <li><span>02</span><div><strong>换种子</strong><small>看新石子落在哪里</small></div></li>
+          <li><span>03</span><div><strong>看 3×3 平铺</strong><small>接缝是否显眼</small></div></li>
+          <li><span>04</span><div><strong>导出 PNG</strong><small>原尺寸，可直接用</small></div></li>
+        </ol>
+      </section>
+
+      <section class="control-card" aria-label="生成控制">
+        <form id="controlForm" class="control-form" autocomplete="off">
+          <div class="field field-material">
+            <label for="materialSelect">材质</label>
+            <div class="select-wrap">
+              <select id="materialSelect" name="material"></select>
+              <span class="select-arrow" aria-hidden="true">⌄</span>
+            </div>
+            <p class="field-note" id="materialNote">灰色碎石：光照均匀、无强阴影的近景纹理。</p>
+          </div>
+
+          <div class="field field-seed">
+            <label for="seedInput">随机种子</label>
+            <div class="seed-row">
+              <input id="seedInput" name="seed" type="number" min="0" max="4294967295" step="1" value="2026" inputmode="numeric" aria-describedby="seedHint">
+              <button type="button" class="button button-ghost" id="randomSeedButton" title="随机换一个种子">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 4.5h-2.2a4.8 4.8 0 0 0-4.1 2.2L8.7 7.6a4.8 4.8 0 0 1-4.1 2.1H3.2m9.6 2.3a4.8 4.8 0 0 1-3.6 1.7H6.8m0-7.2h2.4a4.8 4.8 0 0 1 3.6 1.7m2.7-3.7-2 2 2 2m-2.7 5.8 2 2-2 2"/></svg>
+                换一个
+              </button>
+            </div>
+            <p class="field-note" id="seedHint">种子改变噪声，石头位置会变；材质和风格仍由模型决定。</p>
+          </div>
+
+          <div class="field field-mode">
+            <label>卷积填充</label>
+            <div class="segmented" role="radiogroup" aria-label="卷积填充模式">
+              <label class="segment">
+                <input type="radio" name="mode" value="circular" checked>
+                <span><b>循环填充</b><small>改进版</small></span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="mode" value="zeros">
+                <span><b>普通填充</b><small>对照版</small></span>
+              </label>
+            </div>
+            <p class="field-note" id="modeNote">循环填充：卷积会读取对侧边缘像素。</p>
+          </div>
+
+          <div class="control-actions">
+            <button type="submit" class="button button-primary" id="generateButton">
+              <span class="button-label">生成贴图</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+            <a class="button button-export" id="exportLink" href="#" download>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8v9.4m0 0 3.4-3.4M10 12.2 6.6 8.8M3.5 14.2v1.6c0 .8.6 1.4 1.4 1.4h10.2c.8 0 1.4-.6 1.4-1.4v-1.6"/></svg>
+              导出 PNG
+            </a>
+          </div>
+        </form>
+        <div class="backend-banner" id="backendBanner" role="status"></div>
+      </section>
+
+      <section class="workspace" aria-label="生成结果">
+        <article class="panel panel-reference">
+          <header class="panel-head">
+            <div>
+              <span class="panel-index">01</span>
+              <h2>参考照片</h2>
+            </div>
+            <span class="panel-badge badge-paper">真实照片</span>
+          </header>
+          <figure class="image-frame reference-frame">
+            <img id="referenceImage" alt="灰色碎石参考照片" width="512" height="512">
+            <span class="corner-label">REFERENCE</span>
+          </figure>
+          <figcaption class="panel-caption">
+            <span class="caption-main" id="referenceCaption">灰色碎石 · 512 × 512</span>
+            <span class="caption-sub" id="referenceCredit">来源加载中…</span>
+          </figcaption>
+        </article>
+
+        <article class="panel panel-generated">
+          <header class="panel-head">
+            <div>
+              <span class="panel-index">02</span>
+              <h2>AI 生成的单张贴图</h2>
+            </div>
+            <span class="panel-badge" id="generatedBadge">生成中</span>
+          </header>
+          <figure class="image-frame generated-frame">
+            <img id="singleImage" alt="AI 生成的单张地表贴图" width="128" height="128">
+            <span class="loading-mask"><span class="spinner"></span><em>生成中</em></span>
+          </figure>
+          <figcaption class="panel-caption">
+            <span class="caption-main" id="singleCaption">等待生成</span>
+            <span class="caption-sub" id="singleMeta">128 × 128 · RGB</span>
+          </figcaption>
+        </article>
+
+        <article class="panel panel-tiled">
+          <header class="panel-head">
+            <div>
+              <span class="panel-index">03</span>
+              <h2>3 × 3 平铺预览</h2>
+            </div>
+            <span class="panel-badge badge-ink">接缝检查</span>
+          </header>
+          <figure class="image-frame tiled-frame">
+            <img id="tileImage" alt="同一张贴图横竖各铺三次的预览" width="384" height="384">
+            <span class="loading-mask"><span class="spinner"></span><em>铺设中</em></span>
+          </figure>
+          <figcaption class="panel-caption">
+            <span class="caption-main">同一张图重复 9 次</span>
+            <span class="caption-sub">重点看相邻两块交界处有没有直线或亮度跳变。</span>
+          </figcaption>
+        </article>
+      </section>
+
+      <section class="seam-section" id="seamSection">
+        <div class="seam-head">
+          <div>
+            <p class="kicker">SEAM INSPECTOR / 接缝检查</p>
+            <h2>把藏在边缘的接缝，移到画面中间。</h2>
+            <p>
+              把单张贴图循环平移半张图，原本位于四条外边缘的接缝就会移动到画面中央。
+              这是“接缝居中”的无缝检查视图，与主显示区的 3×3 预览分开，避免把检查图误当成最终贴图。
+            </p>
+          </div>
+          <label class="switch-row" for="seamToggle">
+            <span>显示接缝居中视图</span>
+            <span class="switch">
+              <input type="checkbox" id="seamToggle">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+        </div>
+        <div class="seam-grid" id="seamGrid">
+          <figure class="seam-card">
+            <figcaption><span>半张循环平移后的单图</span><small>看中央十字</small></figcaption>
+            <img id="shiftedImage" alt="循环平移半张图后的接缝居中单图" width="128" height="128">
+          </figure>
+          <figure class="seam-card seam-card-wide">
+            <figcaption><span>平移后再次 3 × 3 平铺</span><small>接缝位于每个格子的中央</small></figcaption>
+            <img id="shiftedTileImage" alt="循环平移半张图后再次三乘三平铺的预览" width="384" height="384">
+          </figure>
+        </div>
+      </section>
+
+      <section class="notes-grid" aria-label="说明">
+        <article class="note-card">
+          <span class="note-number">A</span>
+          <h2>什么样的照片适合做参考？</h2>
+          <ul>
+            <li><strong>铺满画面：</strong>画面里只有目标材质，没有手、边缘、道具或明显透视。</li>
+            <li><strong>光照均匀：</strong>阴天或散射光下俯拍，避开强阴影、反光和局部亮斑。</li>
+            <li><strong>清晰、够大：</strong>短边建议不少于 512 像素；不抖动、不虚焦，石子边缘能看清。</li>
+          </ul>
+          <p class="note-foot">预处理只做中心裁剪、缩放到 128 × 128 和格式转换，不用美颜滤镜改变纹理统计。</p>
+        </article>
+        <article class="note-card">
+          <span class="note-number">B</span>
+          <h2>这三块画面分别看什么？</h2>
+          <ul>
+            <li><strong>参考照片：</strong>确认材质来源、光照与颗粒尺度，是训练目标的“样子”。</li>
+            <li><strong>单张贴图：</strong>判断颗粒、明暗、颜色是否像参考；这是模型的直接输出。</li>
+            <li><strong>3 × 3 平铺：</strong>判断重复铺设后会不会出现明显直线、亮度跳变或突然的重复节奏。</li>
+          </ul>
+          <p class="note-foot">单图看着好，不代表平铺没问题；平铺图才是游戏地图里的真实使用方式。</p>
+        </article>
+        <article class="note-card note-card-source">
+          <span class="note-number">C</span>
+          <h2>数据与模型来源</h2>
+          <p id="sourceText">
+            开发联调使用公开 CC0 参考图；正式提交前由 C 替换为组内拍摄、
+            通过质量检查并记录来源的照片。
+          </p>
+          <dl class="source-list">
+            <div><dt>当前材质</dt><dd>灰色碎石（Gravel）</dd></div>
+            <div><dt>输出规格</dt><dd>128 × 128 · RGB · PNG</dd></div>
+            <div><dt>模型接口</dt><dd>generate_texture(material, seed, mode)</dd></div>
+          </dl>
+        </article>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>TextureTiles · 成员 C：数据与交互应用</span>
+      <span>参考图来源与许可标注见页面数据卡片；模型权重、训练与对照实验由组员分别负责。</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="alert" aria-live="assertive"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

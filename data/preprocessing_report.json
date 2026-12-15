@@ -1,0 +1,66 @@
+{
+  "input": "D:/test/人工智能导论/自主实验/Output/MemberC/data/reference/gravel_reference.jpg",
+  "output": "D:/test/人工智能导论/自主实验/Output/MemberC/data/processed/gravel_128.png",
+  "input_size": [
+    512,
+    512
+  ],
+  "crop_size": [
+    512,
+    512
+  ],
+  "output_size": [
+    128,
+    128
+  ],
+  "color_mode": "RGB",
+  "resampling": "LANCZOS",
+  "source_sha256": "119143c642c63e88e97f42a9d61a3acf9c5f5c3a4ff114982aba150e5f728044",
+  "output_sha256": "6d47f154d715a0e1a40c6a07850c5b380563443952dd6ac44b24fac000b5b558",
+  "metrics_before": {
+    "width": 512,
+    "height": 512,
+    "brightness": 126.544,
+    "contrast": 38.788,
+    "sharpness": 1744.727,
+    "shadow_index": 0.0452,
+    "clipped_ratio": 5e-05
+  },
+  "quality": {
+    "passed": true,
+    "failed": [],
+    "checks": {
+      "resolution": {
+        "passed": true,
+        "rule": "短边 >= 512 px",
+        "value": "512x512"
+      },
+      "brightness": {
+        "passed": true,
+        "rule": "30.0 <= 均值 <= 225.0",
+        "value": 126.544
+      },
+      "contrast": {
+        "passed": true,
+        "rule": "标准差 >= 22.0",
+        "value": 38.788
+      },
+      "sharpness": {
+        "passed": true,
+        "rule": "拉普拉斯方差 >= 60.0",
+        "value": 1744.727
+      },
+      "shadow": {
+        "passed": true,
+        "rule": "四象限亮度差 / 均值 <= 0.35",
+        "value": 0.0452
+      },
+      "exposure": {
+        "passed": true,
+        "rule": "过曝或欠曝像素比例 <= 0.05",
+        "value": 5e-05
+      }
+    }
+  },
+  "operation": "center square crop -> resize -> PNG (no color filter)"
+}

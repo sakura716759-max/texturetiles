@@ -1,0 +1,52 @@
+# Python and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Runtime outputs, logs and screenshots
+results/
+*.log
+*.tmp
+*.bak
+
+# Local model weights — share these outside Git
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+*.h5
+*.pb
+*.engine
+weights/
+experiments/checkpoints/
+experiments/outputs/
+
+# Secrets and archives
+.env
+.env.*
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz

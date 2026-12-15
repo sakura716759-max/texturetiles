@@ -1,0 +1,293 @@
+"""TextureTiles 网页服务。
+
+不依赖 Streamlit 等第三方 Web 框架，使用 Python 标准库启动，便于在答辩电脑上
+离线运行。界面只调用三个接口：/api/config、/api/generate、/api/export。
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import threading
+import time
+import traceback
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from . import config
+from .inference import generate_texture, model_status
+from .texture_ops import export_name, rotate_half, save_png, tile_texture
+
+
+WEB_DIR = config.PROJECT_ROOT / "web"
+OUTPUT_DIR = config.OUTPUT_DIR
+_save_lock = threading.Lock()
+QUIET = False
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _material_payload() -> list[dict]:
+    payload = []
+    for material in config.MATERIALS.values():
+        reference_url = None
+        if material["status"] == "ready" and material["reference"] is not None:
+            reference_url = f"/media/reference/{Path(material['reference']).name}"
+        payload.append(
+            {
+                "id": material["id"],
+                "name": material["name"],
+                "english_name": material["english_name"],
+                "status": material["status"],
+                "description": material["description"],
+                "photo_tip": material["photo_tip"],
+                "reference_url": reference_url,
+            }
+        )
+    return payload
+
+
+def config_payload() -> dict:
+    status = model_status()
+    return {
+        "materials": _material_payload(),
+        "modes": list(config.MODES.values()),
+        "defaults": {"material": "gravel", "seed": 2026, "mode": "circular"},
+        "model": status,
+        "image_size": config.IMAGE_SIZE,
+        "tile_grid": config.TILE_GRID,
+        "seed_range": [config.SEED_MIN, config.SEED_MAX],
+        "reference_credit": {
+            "title": "Gravel04 参考纹理",
+            "source": "scikit-image data.gravel()；原图来自 CC0Textures",
+            "license": "CC0 1.0 Universal（公共领域）",
+            "note": "开发联调用公开 CC0 参考图；正式提交前替换为组内拍摄并记录来源的照片。",
+        },
+    }
+
+
+def parse_generation_args(payload: dict) -> tuple[str, int, str]:
+    material = payload.get("material", "gravel")
+    mode = payload.get("mode", "circular")
+    seed = payload.get("seed")
+    if material not in config.MATERIALS:
+        raise ValueError("未知材质")
+    if config.MATERIALS[material]["status"] != "ready":
+        raise ValueError(f"材质 {config.MATERIALS[material]['name']} 当前版本尚未开放")
+    if mode not in config.MODES:
+        raise ValueError("未知填充模式")
+    if isinstance(seed, str) and seed.strip().lstrip("-").isdigit():
+        seed = int(seed)
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("随机种子必须是整数")
+    if not (config.SEED_MIN <= seed <= config.SEED_MAX):
+        raise ValueError(f"随机种子必须在 {config.SEED_MIN} 到 {config.SEED_MAX} 之间")
+    return material, seed, mode
+
+
+def generate_and_store(material: str, seed: int, mode: str) -> dict:
+    result = generate_texture(material, seed, mode)
+    image = result.image
+    stem = f"texture_{material}_{mode}_seed{seed}"
+    version = result.fingerprint
+    paths = {
+        "single": OUTPUT_DIR / f"{stem}.png",
+        "tile": OUTPUT_DIR / f"{stem}_tile3x3.png",
+        "shifted": OUTPUT_DIR / f"{stem}_shifted.png",
+        "shifted_tile": OUTPUT_DIR / f"{stem}_shifted_tile3x3.png",
+    }
+    shifted = rotate_half(image)
+    tile = tile_texture(image, config.TILE_GRID, config.TILE_GRID)
+    shifted_tile = tile_texture(shifted, config.TILE_GRID, config.TILE_GRID)
+    with _save_lock:
+        save_png(image, paths["single"])
+        save_png(tile, paths["tile"])
+        save_png(shifted, paths["shifted"])
+        save_png(shifted_tile, paths["shifted_tile"])
+    suffix = f"?v={version}"
+    return {
+        "ok": True,
+        "material": material,
+        "material_name": config.MATERIALS[material]["name"],
+        "seed": seed,
+        "mode": mode,
+        "mode_name": config.MODES[mode]["name"],
+        "backend": result.backend,
+        "is_model": result.is_model,
+        "model_label": result.model_label,
+        "model_version": result.version,
+        "generation_ms": result.generation_ms,
+        "created_at": now_iso(),
+        "size": list(image.size),
+        "tile_grid": config.TILE_GRID,
+        "single_url": f"/outputs/{paths['single'].name}{suffix}",
+        "tile_url": f"/outputs/{paths['tile'].name}{suffix}",
+        "shifted_url": f"/outputs/{paths['shifted'].name}{suffix}",
+        "shifted_tile_url": f"/outputs/{paths['shifted_tile'].name}{suffix}",
+        "export_url": f"/api/export?material={material}&seed={seed}&mode={mode}",
+        "export_name": export_name(material, seed, mode),
+    }
+
+
+class TextureHandler(BaseHTTPRequestHandler):
+    server_version = "TextureTiles/1.0"
+
+    # ---------- basic helpers ----------
+    def log_message(self, fmt: str, *args) -> None:
+        if not QUIET:
+            print(f"[{now_iso()}] {self.address_string()} {fmt % args}", flush=True)
+
+    def send_json(self, payload: dict, status: int = HTTPStatus.OK) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, path: Path, disposition: str | None = None) -> None:
+        if not path.is_file():
+            self.send_json({"ok": False, "error": "文件不存在"}, HTTPStatus.NOT_FOUND)
+            return
+        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if path.suffix == ".js":
+            content_type = "text/javascript; charset=utf-8"
+        elif path.suffix == ".css":
+            content_type = "text/css; charset=utf-8"
+        elif path.suffix == ".html":
+            content_type = "text/html; charset=utf-8"
+        body = path.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        if disposition:
+            self.send_header("Content-Disposition", disposition)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length > 1024 * 1024:
+            raise ValueError("请求体过大")
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("请求体必须是 UTF-8 JSON") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("JSON 顶层必须是对象")
+        return payload
+
+    # ---------- routes ----------
+    def do_GET(self) -> None:
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        try:
+            if path in {"/", "/index.html"}:
+                self.send_file(WEB_DIR / "index.html")
+            elif path == "/favicon.ico":
+                self.send_file(WEB_DIR / "favicon.svg")
+            elif path == "/api/config":
+                self.send_json({"ok": True, **config_payload()})
+            elif path == "/api/health":
+                self.send_json({"ok": True, "status": "ready", "model": model_status()})
+            elif path == "/api/export":
+                self.handle_export(parsed.query)
+            elif path.startswith("/static/"):
+                self.serve_under(WEB_DIR, path[len("/static/"):])
+            elif path.startswith("/media/reference/"):
+                self.serve_under(config.REFERENCE_DIR, path[len("/media/reference/"):])
+            elif path.startswith("/media/processed/"):
+                self.serve_under(config.PROCESSED_DIR, path[len("/media/processed/"):])
+            elif path.startswith("/outputs/"):
+                self.serve_under(OUTPUT_DIR, path[len("/outputs/"):])
+            else:
+                self.send_json({"ok": False, "error": "页面不存在"}, HTTPStatus.NOT_FOUND)
+        except ValueError as exc:
+            self.send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+        except FileNotFoundError as exc:
+            self.send_json({"ok": False, "error": str(exc)}, HTTPStatus.SERVICE_UNAVAILABLE)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            self.send_json({"ok": False, "error": "服务器内部错误，请查看终端日志"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def do_POST(self) -> None:
+        parsed = urlsplit(self.path)
+        try:
+            if parsed.path == "/api/generate":
+                payload = self.read_json()
+                material, seed, mode = parse_generation_args(payload)
+                self.send_json(generate_and_store(material, seed, mode))
+            else:
+                self.send_json({"ok": False, "error": "接口不存在"}, HTTPStatus.NOT_FOUND)
+        except ValueError as exc:
+            self.send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+        except FileNotFoundError as exc:
+            self.send_json({"ok": False, "error": str(exc)}, HTTPStatus.SERVICE_UNAVAILABLE)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            self.send_json({"ok": False, "error": "服务器内部错误，请查看终端日志"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def serve_under(self, root: Path, relative: str) -> None:
+        """只允许读取 root 目录内的静态文件，阻止 ../ 路径穿越。"""
+        root = root.resolve()
+        candidate = (root / relative).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError as exc:
+            raise ValueError("非法文件路径") from exc
+        self.send_file(candidate)
+
+    def handle_export(self, query: str) -> None:
+        params = parse_qs(query)
+        payload = {
+            "material": params.get("material", ["gravel"])[0],
+            "mode": params.get("mode", ["circular"])[0],
+            "seed": params.get("seed", [None])[0],
+        }
+        material, seed, mode = parse_generation_args(payload)
+        result = generate_texture(material, seed, mode)
+        filename = export_name(material, seed, mode)
+        path = OUTPUT_DIR / filename
+        with _save_lock:
+            save_png(result.image, path)
+        self.send_file(path, disposition=f'attachment; filename="{filename}"')
+
+    def do_HEAD(self) -> None:
+        # 简单健康检查或图片预检不需要响应体。
+        self.send_response(HTTPStatus.OK)
+        self.end_headers()
+
+
+class TextureServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def create_server(host: str = "127.0.0.1", port: int = 8501) -> TextureServer:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    return TextureServer((host, port), TextureHandler)
+
+
+def run(host: str = "127.0.0.1", port: int = 8501, open_browser: bool = True) -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    server = create_server(host, port)
+    url = f"http://{host}:{port}"
+    print(f"TextureTiles 已启动: {url}", flush=True)
+    print("按 Ctrl+C 停止服务。", flush=True)
+    if open_browser:
+        import webbrowser
+
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n正在停止 TextureTiles...", flush=True)
+    finally:
+        server.server_close()
