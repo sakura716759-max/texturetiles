@@ -16,11 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from PIL import Image
-
 from . import config
 from .inference import generate_texture, model_status
-from .seam_metrics import seam_metrics
 from .texture_ops import export_name, rotate_half, save_png, tile_texture
 
 
@@ -68,7 +65,7 @@ def config_payload() -> dict:
             "title": "Gravel04 参考纹理",
             "source": "scikit-image data.gravel()；原图来自 CC0Textures",
             "license": "CC0 1.0 Universal（公共领域）",
-            "note": "两版模型都使用这张公开碎石图的 128 × 128 预处理结果训练。",
+            "note": "开发联调用公开 CC0 参考图；正式提交前替换为组内拍摄并记录来源的照片。",
         },
     }
 
@@ -77,11 +74,11 @@ def parse_generation_args(payload: dict) -> tuple[str, int, str]:
     material = payload.get("material", "gravel")
     mode = payload.get("mode", "circular")
     seed = payload.get("seed")
-    if not isinstance(material, str) or material not in config.MATERIALS:
+    if material not in config.MATERIALS:
         raise ValueError("未知材质")
     if config.MATERIALS[material]["status"] != "ready":
         raise ValueError(f"材质 {config.MATERIALS[material]['name']} 当前版本尚未开放")
-    if not isinstance(mode, str) or mode not in config.MODES:
+    if mode not in config.MODES:
         raise ValueError("未知填充模式")
     if isinstance(seed, str) and seed.strip().lstrip("-").isdigit():
         seed = int(seed)
@@ -90,30 +87,6 @@ def parse_generation_args(payload: dict) -> tuple[str, int, str]:
     if not (config.SEED_MIN <= seed <= config.SEED_MAX):
         raise ValueError(f"随机种子必须在 {config.SEED_MIN} 到 {config.SEED_MAX} 之间")
     return material, seed, mode
-
-
-def comparison(material, seed, mode, image, version):
-    """参考组不随种子变动。仅在两版模型均可用时生成对照。"""
-    other = "zeros" if mode == "circular" else "circular"
-    images = {
-        "crop": Image.open(config.MATERIALS[material]["processed"]).convert("RGB"),
-        mode: image,
-        other: generate_texture(material, seed, other, allow_placeholder=False).image,
-    }
-    rows = []
-    for key in ("crop", "zeros", "circular"):
-        single = images[key]
-        stem = f"{material}_crop" if key == "crop" else f"texture_{material}_{key}_seed{seed}"
-        urls = {}
-        for field, suffix, transform in (("single", "", lambda x: x), ("tile", "_tile3x3", tile_texture),
-                                         ("shifted", "_shifted", rotate_half)):
-            filename = f"{stem}{suffix}.png"
-            if key != mode:
-                with _save_lock:
-                    save_png(transform(single), OUTPUT_DIR / filename)
-            urls[field] = f"/outputs/{filename}?v={version}"
-        rows.append({"mode": key, "metrics": seam_metrics(single), **urls})
-    return rows
 
 
 def generate_and_store(material: str, seed: int, mode: str) -> dict:
@@ -145,7 +118,6 @@ def generate_and_store(material: str, seed: int, mode: str) -> dict:
         "mode_name": config.MODES[mode]["name"],
         "backend": result.backend,
         "is_model": result.is_model,
-        "comparison": comparison(material, seed, mode, image, version) if result.is_model else [],
         "model_label": result.model_label,
         "model_version": result.version,
         "generation_ms": result.generation_ms,
@@ -201,7 +173,7 @@ class TextureHandler(BaseHTTPRequestHandler):
 
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", "0") or "0")
-        if not 0 <= length <= 1024 * 1024:
+        if length > 1024 * 1024:
             raise ValueError("请求体过大")
         raw = self.rfile.read(length) if length else b"{}"
         try:

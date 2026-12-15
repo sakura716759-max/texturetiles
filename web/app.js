@@ -9,7 +9,6 @@ const state = {
   seamOpen: false,
   loading: false,
   result: null,
-  view: 'tile',
 };
 
 const els = {
@@ -69,10 +68,12 @@ function setModelStatus(model) {
   const ready = Boolean(model.available);
   els.modelPill.classList.toggle("is-ready", ready);
   els.modelPill.classList.toggle("is-placeholder", !ready);
-  els.modelPillText.textContent = ready ? "模型已就绪" : "当前使用联调占位";
+  els.modelPillText.textContent = ready ? "A 模型已接入" : "当前使用联调占位";
   els.backendBanner.classList.toggle("is-warning", !ready);
   els.backendBanner.classList.toggle("is-ready", ready);
-  els.backendBanner.textContent = (ready ? model.label + "。" : "当前显示的不是 AI 生成结果。") + model.note;
+  els.backendBanner.innerHTML = ready
+    ? `<span><strong>${model.label}</strong>。${model.note}</span>`
+    : `<span><strong>当前显示的不是 AI 生成结果。</strong>${model.note}</span>`;
 }
 
 function renderMaterial(materials) {
@@ -122,17 +123,13 @@ function setLoading(isLoading) {
   const panels = $$(".panel");
   panels.forEach((panel) => panel.classList.toggle("is-loading", isLoading));
   els.generate.classList.toggle("is-busy", isLoading);
-  for (const control of [els.generate, els.seed, els.randomSeed, els.material, ...els.modes]) {
-    control.disabled = isLoading;
-  }
+  els.generate.disabled = isLoading;
   els.exportLink.classList.toggle("is-disabled", isLoading || !state.result);
   els.generate.querySelector(".button-label").textContent = isLoading ? "生成中" : "生成贴图";
 }
 
 function applyResult(result) {
   state.result = result;
-  $("#compareTab").disabled = !result.comparison.length;
-  renderComparison();
   const imageVersion = result.single_url;
   els.singleImage.src = imageVersion;
   els.singleImage.alt = `种子 ${result.seed} 生成的${result.material_name}贴图`;
@@ -154,7 +151,7 @@ function applyResult(result) {
 async function generate() {
   if (state.loading) return;
   const seed = Number(els.seed.value);
-  if (!els.seed.value.trim() || !Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
     showToast("随机种子需要是 0 到 4294967295 之间的整数。");
     els.seed.focus();
     return;
@@ -200,7 +197,7 @@ async function init() {
     const params = new URLSearchParams(window.location.search);
     const querySeed = params.get("seed");
     const queryMode = params.get("mode");
-    state.material = config.materials.find(m => m.id === params.get("material") && m.status === "ready")?.id || config.defaults.material;
+    state.material = params.get("material") || config.defaults.material;
     state.seed = querySeed !== null && /^\d+$/.test(querySeed) ? Number(querySeed) : config.defaults.seed;
     state.mode = queryMode && config.modes.some((mode) => mode.id === queryMode) ? queryMode : config.defaults.mode;
     state.seamOpen = params.get("seam") === "1";
@@ -213,7 +210,6 @@ async function init() {
     updateModeNote();
     syncSeam();
     await generate();
-    if (params.get("compare") === "1") $("#compareTab").click();
   } catch (error) {
     showToast(error.message || "页面初始化失败。");
     els.backendBanner.classList.add("is-warning");
@@ -254,44 +250,5 @@ els.seamToggle.addEventListener("change", () => {
   state.seamOpen = els.seamToggle.checked;
   syncSeam();
 });
-
-function renderComparison() {
-  const result = state.result;
-  if (!result?.comparison.length) return;
-  $("#comparisonSeed").textContent = `种子 ${result.seed} · 两版生成器使用相同噪声，直接裁剪组固定不变。`;
-  const grid = $("#comparisonGrid");
-  grid.replaceChildren();
-  const labels = {crop: "A　直接裁剪", zeros: "B　普通零填充", circular: "C　循环填充"};
-  const format = (n, digits=2) => n === null ? "无纹理" : n.toFixed(digits);
-  for (const row of result.comparison) {
-    const card = document.createElement("article");
-    const m = row.metrics;
-    const axis = (d) => [format(m["seam_"+d]), format(m["internal_"+d]), format(m["ratio_"+d], 3)].join(" / ");
-    card.innerHTML = `<h3>${labels[row.mode]}</h3><img alt="${labels[row.mode]}">
-      <dl><div><dt>左右</dt><dd>${axis("x")}</dd></div>
-          <div><dt>上下</dt><dd>${axis("y")}</dd></div>
-          <div><dt>对比度 σ</dt><dd>${format(m.contrast)}</dd></div>
-          <div><dt>接缝偏差</dt><dd>${format(m.deviation, 4)}</dd></div></dl>`;
-    card.querySelector("img").src = row[state.view];
-    grid.append(card);
-  }
-}
-
-for (const tab of [$("#previewTab"), $("#compareTab")]) {
-  tab.addEventListener("click", () => {
-    const compare = tab.id === "compareTab";
-    $("#preview").hidden = compare;
-    $("#compare").hidden = !compare;
-    $("#previewTab").setAttribute("aria-pressed", String(!compare));
-    $("#compareTab").setAttribute("aria-pressed", String(compare));
-  });
-}
-for (const button of $$("#comparisonViews button")) {
-  button.addEventListener("click", () => {
-    state.view = button.dataset.view;
-    for (const b of $$("#comparisonViews button")) b.setAttribute("aria-pressed", String(b === button));
-    renderComparison();
-  });
-}
 
 init();
