@@ -4,7 +4,7 @@
 data/
 ├── reference/                 原始参考照片（保留，不覆盖）
 │   └── gravel_reference.jpg
-├── processed/                 预处理后、固定 128×128 RGB 的训练输入
+├── processed/                 预处理后、固定 128×128 RGB 的参考/展示图
 │   └── gravel_128.png
 ├── data_sources.csv           来源、作者、许可、日期和用途清单
 ├── preprocessing_report.json  程序生成的质量指标与阈值检查
@@ -30,3 +30,5 @@ data/
 ## 数据与模型的关系
 
 本项目没有分类标签，也不做训练/验证/测试集划分。参考图的作用是提供目标纹理的统计特征；训练完成后，模型输入是新的随机噪声，不需要为每组噪声准备“标准答案”。
+
+成员 A 的训练脚本默认从 `data/reference/gravel_reference.jpg`（512×512）中随机裁 128×128 小块作为每一步的纹理目标，并可选做水平/垂直翻转；这属于训练阶段的增强，不是 C 对参考图的预处理。`data/processed/gravel_128.png` 仍用于质检、展示和固定尺寸参考。两个填充模式使用同一份参考图和同一组 seed；如果换用了 `processed/gravel_128.png` 作为唯一训练图，翻转带来的样本多样性会减少，并且两种模式仍必须保持相同设置。

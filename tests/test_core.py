@@ -4,7 +4,8 @@
     python -m unittest discover -s tests -v
 
 测试覆盖数据预处理、平铺/接缝居中、PNG 导出、确定性生成与 HTTP 接口。
-模型权重不是测试的前置条件：没有权重时，生成接口会明确返回“联调占位”。
+本文件不把权重当作前置条件：没有权重时，生成接口会明确返回“联调占位”。
+完整测试套件还包含 `tests/test_a_model.py`，它要求 A 的两个权重存在；A 权重已随仓库提供。
 """
 from __future__ import annotations
 

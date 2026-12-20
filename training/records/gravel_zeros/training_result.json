@@ -1,0 +1,11 @@
+{
+  "weights": "models/gravel/zeros.pt",
+  "final_loss": 0.22913260757923126,
+  "elapsed_seconds": 425.5780928134918,
+  "snapshots": [
+    "training/records/gravel_zeros/progress_step_000000.png",
+    "training/records/gravel_zeros/progress_step_000300.png",
+    "training/records/gravel_zeros/progress_step_000600.png"
+  ],
+  "loss_curve": "training/records/gravel_zeros/loss_curve.png"
+}

@@ -166,6 +166,10 @@ def generate_texture(
                 if len(_cache) > 128:
                     _cache.clear()
                 _cache[cache_key] = image
+        else:
+            # 缓存命中时也要给 image 赋值；否则后面的 image.copy() 会触发
+            # UnboundLocalError，导致同一材质/种子/模式的第二次请求返回 500。
+            image = cached
         elapsed_ms = (time.perf_counter() - started) * 1000
         return GenerationResult(
             image=image.copy(),

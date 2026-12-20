@@ -27,7 +27,7 @@ results/
 *.tmp
 *.bak
 
-# Local model weights — share these outside Git
+# Local model weights — large files stay outside Git by default.
 *.pth
 *.pt
 *.ckpt
@@ -40,6 +40,11 @@ results/
 weights/
 experiments/checkpoints/
 experiments/outputs/
+
+# 成员 A 的生成器只有 61,571 个参数（每个权重约 0.25 MB），
+# 这两个文件是界面直接运行的必需资源，因此作为例外纳入版本控制。
+!models/gravel/zeros.pt
+!models/gravel/circular.pt
 
 # Secrets and archives
 .env

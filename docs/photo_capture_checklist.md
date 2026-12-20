@@ -40,3 +40,7 @@ gravel,灰色碎石,data/reference/你的新图.jpg,训练参考图,自拍,组�
 ```
 
 同时更新 `data/reference/CREDITS.md`，再将原图、预处理图和报告一起提交。C 在答辩中要能说出这张照片的来源。
+
+替换参考图后还必须让 A 用新图重新训练 `zeros` 和 `circular` 两个权重，并更新
+`models/gravel/` 与 `training/records/`；随后让 B 重跑接缝对照实验。只在预览时更换左侧参考图
+而不更新权重，会导致参考照片和生成结果来自不同素材。

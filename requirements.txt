@@ -1,8 +1,12 @@
-# 运行界面（无模型权重时，仅需 NumPy + Pillow；有模型权重时再加 PyTorch）
+# 运行界面：NumPy + Pillow；成员 A 的模型推理：PyTorch
 numpy>=1.26
 Pillow>=10.0
 torch>=2.0
+
+# 仅训练成员 A 的模型时需要：VGG16 特征提取（首次训练会下载约 528 MB 权重）
 torchvision>=0.15
+# 训练脚本生成损失曲线；不安装时训练仍可跑通，但不会输出曲线图
+matplotlib>=3.7
 
 # 仅重新生成参考图数据卡片时需要（当前参考图已随包提供）
 # scikit-image>=0.22

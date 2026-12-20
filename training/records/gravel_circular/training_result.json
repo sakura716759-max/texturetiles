@@ -1,0 +1,11 @@
+{
+  "weights": "models/gravel/circular.pt",
+  "final_loss": 0.24353143572807312,
+  "elapsed_seconds": 511.25301003456116,
+  "snapshots": [
+    "training/records/gravel_circular/progress_step_000000.png",
+    "training/records/gravel_circular/progress_step_000300.png",
+    "training/records/gravel_circular/progress_step_000600.png"
+  ],
+  "loss_curve": "training/records/gravel_circular/loss_curve.png"
+}

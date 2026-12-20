@@ -58,7 +58,7 @@
 ## 5. 可重复执行
 
 ```powershell
-# 在 MemberC 目录下
+# 在仓库根目录下
 python -m src.data_prep --fixtures
 ```
 
