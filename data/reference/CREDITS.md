@@ -1,5 +1,11 @@
 # 参考图来源与许可
 
+## grass_reference.png
+
+草地使用 ambientCG 的 [Grass 004](https://ambientcg.com/view?id=Grass004)，按 [CC0 1.0](https://docs.ambientcg.com/license/) 发布。2026-12-21 获取 [1K JPG 材质包](https://ambientcg.com/get?file=Grass004_1K-JPG.zip)。只使用其中的 `Grass004_1K-JPG_Color.jpg`。从 1024 × 1024 的 RGB 图中取右上角 512 × 512 区域，坐标范围 x 为 [512, 1024)，y 为 [0, 512)，保存为 PNG。该区域通过原项目六项质量检查，详见 [预处理记录](../grass_preprocessing.json)。两版草地生成器使用其 128 × 128 缩图，超分模型使用该区域的随机裁块。
+
+扩充页内置样例 `data/expansion_demo/original.png` 从上述参考图裁出 x 为 [64, 448)、y 为 [128, 384) 的地面区域。`map.png` 为同一张样本四周扩充 2 倍的结果，种子为 2026。训练记录见同目录 `status.json`。
+
 ## gravel_reference.jpg
 
 - **文件**：`data/reference/gravel_reference.jpg`

@@ -243,7 +243,7 @@ class ServerTests(unittest.TestCase):
 
     def test_invalid_requests_return_400(self) -> None:
         cases = [
-            ("/api/generate", {"material": "grass", "seed": 1, "mode": "circular"}),
+            ("/api/generate", {"material": "sand", "seed": 1, "mode": "circular"}),
             ("/api/generate", {"material": "gravel", "seed": -1, "mode": "circular"}),
             ("/api/generate", {"material": "gravel", "seed": 1, "mode": "bad"}),
             ("/api/generate", {"material": "gravel", "seed": "abc", "mode": "circular"}),

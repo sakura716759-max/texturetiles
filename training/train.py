@@ -8,16 +8,18 @@ import torch
 from PIL import Image
 from torchvision.transforms.functional import to_tensor
 
-from src.a_model import checkpoint
+from src.a_model import checkpoint, model_version
 from src.config import MATERIALS, MODES, PROJECT_ROOT, IMAGE_SIZE
-from src.generator import Generator, VERSION, sample_noise, seed_noise, to_image
+from src.generator import Generator, sample_noise, seed_noise, to_image
 from src.hashing import sha256_file
 from .loss import TextureLoss
 
 LOG = PROJECT_ROOT / "experiments" / "training"
 
 
-def train(mode, settings, device, objective):
+def train(mode, settings, device, objective, material="gravel"):
+    log = LOG if material == "gravel" else LOG / material
+    log.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(settings["seed"])
     rng = torch.Generator(device=device).manual_seed(settings["seed"] + 1)
     model = Generator(mode, settings["grayscale"]).to(device)
@@ -28,7 +30,7 @@ def train(mode, settings, device, objective):
     fixed = [n.to(device) for n in seed_noise(2026)]
     started = time.perf_counter()
     print(f"{mode}, {sum(p.numel() for p in model.parameters())} trainable parameters", flush=True)
-    with (LOG / f"{mode}.csv").open("w", newline="") as f:
+    with (log / f"{mode}.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["step", "loss", "gram", "lr"])
         for step in range(steps + 1):
@@ -48,19 +50,20 @@ def train(mode, settings, device, objective):
                     f.flush()
             if step in snapshots:
                 with torch.no_grad():
-                    to_image(model.eval()(fixed)).save(LOG / f"{mode}_{step}.png")
-    path = checkpoint(mode)
+                    to_image(model.eval()(fixed)).save(log / f"{mode}_{step}.png")
+    path = checkpoint(mode, material)
     path.parent.mkdir(exist_ok=True)
     tmp = path.with_suffix(".tmp")
     torch.save({"settings": settings, "mode": mode, "state_dict": model.cpu().state_dict()}, tmp)
     tmp.replace(path)
     meta = dict(settings, mode=mode, seconds=round(time.perf_counter() - started, 2),
                 weight_sha256=sha256_file(path))
-    (LOG / f"{mode}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    (log / f"{mode}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--material", choices=["gravel", "grass"], default="gravel")
     parser.add_argument("--mode", choices=["both", *MODES], default="both")
     parser.add_argument("--seed", type=int, default=716)
     parser.add_argument("--steps", type=int, default=2000)
@@ -74,21 +77,20 @@ def main():
     torch.set_num_threads(min(6, torch.get_num_threads()))
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
-    path = MATERIALS["gravel"]["processed"]
+    path = MATERIALS[args.material]["processed"]
     ref = to_tensor(Image.open(path).convert("RGB")).unsqueeze(0).to(device)
     if ref.shape[-2:] != (IMAGE_SIZE, IMAGE_SIZE):
         parser.error("请先生成 128×128 的预处理图片")
-    settings = dict(version=VERSION, reference_sha256=sha256_file(path),
+    settings = dict(version=model_version(args.material), reference_sha256=sha256_file(path),
                     grayscale=torch.equal(ref[:, 0:1].expand_as(ref), ref),
                     seed=args.seed, steps=args.steps, batch=args.batch, lr=args.lr,
                     loss="VGG16_IMAGENET1K_V1_Gram+10_moments", layers=list(TextureLoss.layers),
                     torch=str(torch.__version__), device=torch.cuda.get_device_name(device)
                     if device.type == "cuda" else str(device))
     print(settings, flush=True)
-    LOG.mkdir(parents=True, exist_ok=True)
     objective = TextureLoss(ref)
     for mode in (("zeros", "circular") if args.mode == "both" else [args.mode]):
-        train(mode, settings, device, objective)
+        train(mode, settings, device, objective, args.material)
 
 
 if __name__ == "__main__":

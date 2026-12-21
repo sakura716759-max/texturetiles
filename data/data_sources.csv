@@ -2,5 +2,5 @@ material_id,material_name,file,usage,source_title,author_or_publisher,source_url
 gravel,灰色碎石,data/reference/gravel_reference.jpg,普通版和循环版共用的训练参考图,Gravel04,CC0Textures / scikit-image,https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.gravel,CC0 1.0 Universal,2026-12-15,scikit-image 的 data.gravel() 提供 512x512 灰度碎石。本项目转存为 RGB JPG。该图来自公开数据。若课程要求组内自拍须替换并重训。
 gravel,灰色碎石,tests/fixtures/gravel_blurred.jpg,测试样本（人工退化）,由灰色碎石参考图退化生成,本项目,internal,CC0 1.0 Universal（继承自参考图）,2026-12-15,对合格参考图施加高斯模糊（radius=3）构造的劣质样本，仅用于验证“模糊图会被拒绝”，不参与训练。
 gravel,灰色碎石,tests/fixtures/gravel_shadowed.jpg,测试样本（人工退化）,由灰色碎石参考图退化生成,本项目,internal,CC0 1.0 Universal（继承自参考图）,2026-12-15,对合格参考图叠加从左到右的亮度梯度构造的强阴影样本，仅用于验证“阴影图会被拒绝”，不参与训练。
-grass,草地,,第二版规划,待采集,待采集,待采集,待采集,待采集,只有确定要扩展到草地时才采集；需要单独记录来源并单独训练一份权重。
+grass,草地,data/reference/grass_reference.png,草地两版生成器与4倍超分训练,Grass 004,ambientCG,https://ambientcg.com/view?id=Grass004,CC0 1.0 Universal,2026-12-21,Grass004_1K-JPG_Color.jpg 右上角 512×512 原始彩色区域。经质检后用 Lanczos 缩至 128×128 供生成器训练。
 sand,沙土,,第二版规划,待采集,待采集,待采集,待采集,待采集,只有确定要扩展到沙土时才采集；需要单独记录来源并单独训练一份权重。
