@@ -1,6 +1,6 @@
 {
-  "input": "D:/test/人工智能导论/自主实验/Output/MemberC/data/reference/gravel_reference.jpg",
-  "output": "D:/test/人工智能导论/自主实验/Output/MemberC/data/processed/gravel_128.png",
+  "input": "data/reference/gravel_reference.jpg",
+  "output": "data/processed/gravel_128.png",
   "input_size": [
     512,
     512

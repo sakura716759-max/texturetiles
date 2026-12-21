@@ -1,0 +1,24 @@
+{
+  "version": "gravel-v1",
+  "reference_sha256": "6d47f154d715a0e1a40c6a07850c5b380563443952dd6ac44b24fac000b5b558",
+  "grayscale": true,
+  "seed": 716,
+  "steps": 2000,
+  "batch": 4,
+  "lr": 0.002,
+  "loss": "VGG16_IMAGENET1K_V1_Gram+10_moments",
+  "layers": [
+    1,
+    3,
+    6,
+    8,
+    11,
+    15,
+    18
+  ],
+  "torch": "2.8.0+cu128",
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "mode": "zeros",
+  "seconds": 60.19,
+  "weight_sha256": "42bbc6fd0b62e8dcb1328241ae5823c5fb8b2b49d7f003f7594c7be84b915b2a"
+}
