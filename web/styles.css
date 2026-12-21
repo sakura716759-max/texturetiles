@@ -95,6 +95,14 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 .views button { background:transparent; padding:9px 16px; color:var(--ink-soft); border:1px solid var(--line-strong); border-radius:30px; cursor:pointer; font:600 14px var(--sans); }
 .views button[aria-pressed=true] { color:white; background:var(--moss-dark); border-color:var(--moss-dark); }
 .views button:disabled { cursor:wait; opacity:.52; }
+.views .view-link { display:inline-flex; align-items:center; padding:9px 16px; border:1px solid var(--line-strong); color:var(--ink-soft); border-radius:30px; text-decoration:none; font:600 14px var(--sans); }
+.views .view-link:hover { border-color:var(--moss); }
+.views .view-link[aria-current] { background:var(--moss-dark); border-color:var(--moss-dark); color:white; }
+.quality:not([hidden]) { display:flex; align-items:center; gap:5px; margin-left:auto; }
+.quality span { margin-right:6px; font-size:12px; color:var(--ink-soft); }
+.quality button { padding:8px 14px; font-size:13px; }
+.quality button[aria-pressed=true] { background:var(--moss); border-color:var(--moss); }
+@media (max-width:560px) { .quality:not([hidden]) { margin:4px 0 0; width:100%; } }
 #comparisonViews { margin:0; }
 #comparisonGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
 #comparisonGrid h3 { font-size:17px; font-weight:600; }

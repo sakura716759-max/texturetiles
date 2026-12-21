@@ -21,6 +21,7 @@ DEFAULT_SEED = 2026
 DEFAULT_MODE = "circular"
 
 IMAGE_SIZE = 128
+HD_SIZE = IMAGE_SIZE * 4
 TILE_GRID = 3
 MAX_TILES = 5
 SEED_MIN = 0
@@ -31,20 +32,34 @@ MATERIALS = {
         "id": "gravel",
         "name": "灰色碎石",
         "english_name": "Grey gravel",
+        "channels": 1,
         "status": "ready",
         "reference": REFERENCE_DIR / "gravel_reference.jpg",
         "processed": PROCESSED_DIR / "gravel_128.png",
-        "description": "光照均匀、无强阴影的灰色碎石近景，作为第一版唯一训练材质。",
+        "credit": {
+            "title": "Gravel04 参考纹理",
+            "source": "scikit-image data.gravel()，原图来自 CC0Textures",
+            "license": "CC0 1.0 Universal（公共领域）",
+            "note": "生成器使用 128 × 128 灰度碎石图，高清模型使用 512 × 512 原照。",
+        },
+        "description": "灰色碎石近景，适合岩地和矿道。",
         "photo_tip": "纹理铺满画面、镜头正对地面、避免明显阴影和反光、能看清石子边缘。",
     },
     "grass": {
         "id": "grass",
         "name": "草地",
         "english_name": "Grass",
-        "status": "planned",
-        "reference": None,
-        "processed": None,
-        "description": "第二版扩展材质，当前版本不提供。",
+        "channels": 3,
+        "status": "ready",
+        "reference": REFERENCE_DIR / "grass_reference.png",
+        "processed": PROCESSED_DIR / "grass_128.png",
+        "credit": {
+            "title": "Grass 004 参考纹理",
+            "source": "ambientCG · Grass 004",
+            "license": "CC0 1.0 Universal（公共领域）",
+            "note": "取 1K 彩色贴图右上角的 512 × 512 区域训练高清模型，缩至 128 × 128 训练两版生成器。",
+        },
+        "description": "俯视草地，保留草叶的绿色层次与生长方向。",
         "photo_tip": "俯拍草坪，避免枯黄斑块和大面积阴影。",
     },
     "sand": {
