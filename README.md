@@ -66,16 +66,33 @@ python -m experiments.figures
 
 结果只覆盖一张 CC0 公开碎石图和一对训练权重。采样 32 次不能替代独立重训。尚未收集人工评分。[盲评文件夹](experiments/survey/)中含 11 组匿名单图、平铺图和空白评分表，只将此目录复制给评分者，答案在外层 survey_key.csv。保存填好的表时另起文件名。
 
+## 成员 A 的独立参考实现
+
+仓库同时保留了成员 A 的独立纹理生成器实现（来源提交 `feature/model-a` / `bfa253d`）。它与当前界面默认模型是**两套并行实现**，不要混淆：
+
+| 项目 | 当前界面默认（B 整合版） | A 的独立参考实现 |
+|---|---|---|
+| 入口 | `src/a_model.py` | `src/a_model_texturenet.py` |
+| 生成器 | `src/generator.py`，70,249 个参数 | `training/a_texturenet/`，61,571 个参数 |
+| 训练 | `training/train.py`，2,000 步 | `training/a_texturenet/train.py`，600 步 |
+| 权重 | `models/gravel_{zeros,circular}.pt`，从 v1.0.0 Release 获取 | `models/gravel/{zeros,circular}.pt`，**不随仓库提交** |
+| 作用 | 界面、三组对照、32 种子实验与小组报告 | 保留 A 的训练流程、训练记录、答辩材料和并行参考 |
+
+A 的训练记录在 `training/records/`，答辩提纲在 `docs/member_a_defense.md`，完整技术说明在 `training/README.md`。A 的参考入口需要先训练或从 A 处取得两份 `.pt` 权重；没有权重时 `tests/test_a_model.py` 会跳过，而不是伪装通过。A 的参考实现不参与当前界面默认推理，也不替代 B 的接缝实验结论。
+
+合并后的完整测试套件为 `python tests/run_tests.py`：共 35 项，其中整合版 30 项通过；A 的 5 项参考测试在没有 A 权重时跳过，临时放入 A 的两份权重后可以全部运行通过。
+
 ## 项目索引
 
 | 内容 | 位置 |
 |---|---|
 | 数据出处和质检 | [数据清单](data/data_sources.csv)、[质检](data/preprocessing_report.md)、[处理脚本](src/data_prep.py) |
-| 模型和训练 | [生成器](src/generator.py)、[损失](training/loss.py)、[训练](training/train.py)、[权重约定](models/README.md) |
+| 模型和训练（默认） | [生成器](src/generator.py)、[损失](training/loss.py)、[训练](training/train.py)、[权重约定](models/README.md) |
+| A 的独立参考实现 | [入口](src/a_model_texturenet.py)、[训练说明](training/README.md)、[训练记录](training/records/README.md)、[答辩提纲](docs/member_a_defense.md) |
 | 组长的评估与集成 | [接缝指标](src/seam_metrics.py)、[评估脚本](experiments/evaluate.py)、[接口](src/server.py)、[前端](web/app.js) |
 | 训练记录与输出 | [完整日志和快照](experiments/training/)、[损失曲线](experiments/loss.png)、[样本](experiments/samples/) |
 | 数值证据 | [逐图表](experiments/metrics.csv)、[汇总](experiments/summary.json)、[配对曲线](experiments/paired.png) |
-| 验收 | [30 项自动化测试](experiments/tests.txt)、[11 项浏览器自测](experiments/browser_tests.json)、[在线自测入口](http://127.0.0.1:8501/static/browser_selftest.html) |
+| 验收 | [30 项整合版自动化测试](experiments/tests.txt)、[11 项浏览器自测](experiments/browser_tests.json)、[在线自测入口](http://127.0.0.1:8501/static/browser_selftest.html)；A 的参考测试需额外权重 |
 | 小组材料 | [实验报告](report/小组实验报告.docx)、[答辩演示](presentation/小组答辩.pptx)、[演示流程](docs/demo_script.md)、[答辩问答](docs/defense_qa.md) |
 
 成员 C 原始独立报告与幻灯片保留在开发仓库供追溯。原截图来自占位阶段，提交包采用真实模型的整合版。

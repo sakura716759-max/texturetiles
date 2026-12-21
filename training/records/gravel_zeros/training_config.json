@@ -1,0 +1,46 @@
+{
+  "material": "gravel",
+  "padding_mode": "zeros",
+  "reference": "data/reference/gravel_reference.jpg",
+  "reference_sha256": "119143c642c63e88e97f42a9d61a3acf9c5f5c3a4ff114982aba150e5f728044",
+  "reference_size": [
+    512,
+    512
+  ],
+  "steps": 600,
+  "batch_size": 4,
+  "learning_rate": 0.001,
+  "seed": 1234,
+  "hidden_channels": 32,
+  "loss_scale": 10000.0,
+  "grad_clip": 1.0,
+  "allow_flips": true,
+  "snapshot_steps": [
+    0,
+    300,
+    600
+  ],
+  "progress_seeds": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "device": "cpu",
+  "created_at": "2026-12-20T18:09:10",
+  "parameter_count": 61571,
+  "generator_config": {
+    "noise_channels": [
+      6,
+      4,
+      4,
+      4
+    ],
+    "base_size": 16,
+    "hidden_channels": 32,
+    "padding_mode": "zeros",
+    "output_size": 128
+  },
+  "weights_output": "models/gravel/zeros.pt",
+  "run_dir": "training/records/gravel_zeros"
+}
