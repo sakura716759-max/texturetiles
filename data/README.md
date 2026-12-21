@@ -9,6 +9,7 @@ data/
 │   ├── gravel_128.png
 │   └── grass_128.png
 ├── expansion_demo/            公开草地扩图示例与任务信息
+├── validation_demo/           草地还原图和验证成绩，原图与 expansion_demo 共用
 ├── grass_preprocessing.json   草地预处理记录
 ├── data_sources.csv           来源、作者、许可、日期和用途清单
 ├── preprocessing_report.json  程序生成的质量指标与阈值检查

@@ -28,6 +28,10 @@
       <aside class="tools">
         <form id="settings" class="sheet">
           <fieldset id="inputs" disabled>
+            <div class="options task-switch" role="group" aria-label="任务类型">
+              <button type="button" data-task="expand" aria-pressed="true">常规扩充</button>
+              <button type="button" data-task="validate" aria-pressed="false">自我验证</button>
+            </div>
             <div class="row">
               <h2>地面样本</h2>
               <span class="samples">示例 <button type="button" id="grass">草地</button><button type="button" id="gravel">碎石</button></span>
@@ -39,8 +43,12 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
             </button>
             <p class="help">可拖放 PNG、JPG、WebP，最大 12 MB。建议截取光照均匀、没有道具的地面。</p>
+            <section id="validationIntro" hidden>
+              <h3>留出外围，检验还原效果</h3>
+              <p class="help">只用中心区域训练和选块。完成扩图后，再用真实外围检验三种方法。原图宽高均需至少 128 像素。</p>
+            </section>
             <h3 id="dirTitle">扩充方向</h3>
-            <div class="options directions" role="group" aria-labelledby="dirTitle">
+            <div class="options directions" id="directions" role="group" aria-labelledby="dirTitle">
               <button type="button" data-direction="all" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg>四周</button>
               <button type="button" data-direction="up" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>上</button>
               <button type="button" data-direction="down" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>下</button>
@@ -48,7 +56,8 @@
               <button type="button" data-direction="right" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>右</button>
             </div>
             <div class="pair">
-              <div><h3 id="scaleTitle">边长倍数</h3>
+              <div id="centerInfo" hidden><h3>训练区尺寸</h3><b id="centerSize"></b></div>
+              <div id="scaleControl"><h3 id="scaleTitle">边长倍数</h3>
                 <div class="options" role="group" aria-labelledby="scaleTitle">
                   <button type="button" data-scale="2" aria-pressed="true">2×</button>
                   <button type="button" data-scale="4" aria-pressed="false">4×</button>
@@ -62,7 +71,7 @@
                 </div>
               </div>
             </div>
-            <div class="row dimensions"><span>输出尺寸</span><b id="dimensions"></b></div>
+            <div class="row dimensions"><span id="sizeLabel">输出尺寸</span><b id="dimensions"></b></div>
           </fieldset>
           <p id="error" role="alert" hidden></p>
           <button type="submit" id="start" class="button button-primary" disabled>开始训练并扩图</button>
@@ -84,8 +93,14 @@
       </aside>
       <section class="sheet preview">
         <div class="row preview-bar">
-          <div class="heading"><h2>扩充预览</h2><span id="tag">准备中</span></div>
+          <div class="heading"><h2 id="previewTitle">扩充预览</h2><span id="tag">准备中</span></div>
           <div class="row preview-actions">
+            <div id="validationModes" class="options" role="group" aria-label="验证视图" hidden>
+              <button type="button" data-validation-view="mask">训练区</button>
+              <button type="button" data-validation-view="split">滑动对比</button>
+              <button type="button" data-validation-view="ai">AI 还原</button>
+              <button type="button" data-validation-view="error">误差图</button>
+            </div>
             <div id="modes" class="options" role="group" aria-label="预览方式">
               <button type="button" data-view="original">仅原图</button>
               <button type="button" data-view="outline" aria-pressed="true">标出原图</button>
@@ -100,8 +115,15 @@
         <div id="board">
           <div id="world">
             <img id="result" alt="AI 扩充后的地面地图" hidden>
-            <div id="original"><img id="source" alt="扩充前的地面样本"><span>原图</span></div>
+            <canvas id="validationLayer" role="img" aria-label="自我验证视图" hidden></canvas>
+            <div id="divider" hidden></div>
+            <div id="original"><img id="source" alt="扩充前的地面样本"><span id="originalLabel">原图</span></div>
           </div>
+        </div>
+        <div class="row" id="splitControl" hidden>
+          <span>真实原图</span>
+          <input type="range" min="0" max="100" value="50" id="splitPosition" aria-label="原图占比，拖到最右侧查看完整原图">
+          <span>AI 还原</span>
         </div>
         <div class="row export-row">
           <div><strong id="summary"></strong><p id="details" class="help"></p></div>
@@ -109,6 +131,30 @@
             <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 PNG
           </a>
         </div>
+        <section id="validationReport" aria-labelledby="reportTitle" hidden>
+          <div class="row">
+            <h2 id="reportTitle">外围验证结果</h2>
+            <button type="button" class="saveGroup" id="saveScores">导出 CSV</button>
+          </div>
+          <p class="help" id="reportContext"></p>
+          <div class="score-wrap">
+            <table aria-label="三种方法与真实外围的差异，各项越低越接近原图">
+              <thead><tr><th scope="col">方法</th><th scope="col">像素误差</th><th scope="col">颜色分布差</th><th scope="col">梯度误差</th><th scope="col">接缝差</th><th scope="col">重复率差</th></tr></thead>
+              <tbody id="scoreRows"></tbody>
+            </table>
+          </div>
+          <p class="help">各项越低越接近原图。绿色标出每列最低值。自然纹理有多种合理延伸方式，请结合画面判断。</p>
+          <details>
+            <summary>这些数值怎么算？</summary>
+            <ul class="help">
+              <li>像素误差为外围对应位置的 RGB 平均绝对误差，像素范围为 0 到 255。</li>
+              <li>颜色分布差比较 RGB 三个通道的累计直方图，反映整体颜色偏移。</li>
+              <li>梯度误差比较外围相邻像素的横向、纵向变化，体现局部结构差异。</li>
+              <li>接缝差比较训练区四条边的跨缝平均色差与原图相同位置的色差。</li>
+              <li>重复率差为外围 8 × 8 图块重复率与原图的绝对差，单位为百分点。只统计网格上完全相同或镜像的块，可能漏掉错位和近似重复。</li>
+            </ul>
+          </details>
+        </section>
       </section>
     </div>
     <section id="mapComparison" aria-labelledby="compareTitle" hidden>
@@ -161,6 +207,7 @@
   </main>
 </div>
 <script src="/static/expand_compare.js"></script>
+<script src="/static/expand_validation.js"></script>
 <script src="/static/expand.js"></script>
 </body>
 </html>
