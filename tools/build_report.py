@@ -1,7 +1,8 @@
 """生成成员 C 的 Word 报告章节。
 
-运行（需要 python-docx）：
-    "<bundled-python>" tools/build_report.py
+运行（历史材料生成器，需要 python-docx，见 tools/README.md）：
+    python -m pip install -r requirements-tools.txt
+    python tools/build_report.py
 """
 from __future__ import annotations
 

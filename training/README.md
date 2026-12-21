@@ -5,6 +5,10 @@
 > 实现**、训练记录和答辩材料；A 的参考入口改名为 `src/a_model_texturenet.py`，避免与界面默认
 > 入口冲突。A 的两个 `.pt` 权重按小组约定**不随仓库提交**，需要时请自行训练或从 A 处获取。
 > 本目录的实现不参与当前界面默认推理，也不替代 B 的 32 种子接缝实验结论。
+>
+> 目录分工：`training/train.py`、`training/loss.py` 属于上面的 B 整合版；本说明的其余部分和
+> `training/a_texturenet/`、`training/records/` 属于 A 的独立参考实现。两套代码在本次整理中
+> 仍保持并行，不共享网络定义或 checkpoint。
 
 本目录是成员 A 的模型、训练代码和实验记录。模型只支持灰色碎石，输出固定为 128×128 RGB。
 答辩讲法和报告分工另见 `docs/member_a_defense.md`。
@@ -184,6 +188,11 @@ A 的参考测试只有在额外提供 A 权重时才会执行，否则自动跳
 - 适配层缓存修复：接入真实模型后，重复请求相同 `(material, seed, mode)` 命中缓存时，
   `src/inference.py` 原先没有给 `image` 赋值，会抛出 `UnboundLocalError` 并返回 500；
   已补上缓存命中分支，测试覆盖了该路径。
+
+当前 `main` 的验收入口与计数以根目录 `README.md` 为准：共 37 项测试，其中 2 项用临时随机
+checkpoint 检查 A 的网络规模、安全加载（`weights_only=True`）与同种子复现，不依赖 A 的
+正式权重；其余 5 项真实权重测试在缺少 `models/gravel/{zeros,circular}.pt` 时跳过。A 的
+训练现在先写临时文件再原子替换目标权重，避免中断留下半个 checkpoint。
 
 ## 9. 限制与后续工作
 

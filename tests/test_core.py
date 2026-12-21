@@ -69,6 +69,8 @@ class DataPreprocessingTests(unittest.TestCase):
         self.addCleanup(lambda: output.unlink(missing_ok=True))
         report = preprocess(config.REFERENCE_DIR / "gravel_reference.jpg", output, size=128)
         self.assertTrue(report["quality"]["passed"])
+        self.assertEqual(report["input"], "data/reference/gravel_reference.jpg")
+        self.assertEqual(report["output"], "tests/_test_processed.png")
         with Image.open(output) as image:
             self.assertEqual(image.size, (128, 128))
             self.assertEqual(image.mode, "RGB")

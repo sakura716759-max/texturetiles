@@ -3,17 +3,20 @@
 设计原则：
 1. 只做几何处理（裁成正方形、缩放），不做会改变纹理统计的滤镜；
 2. 在进入训练前用可解释的阈值筛掉模糊、强阴影、过曝或欠曝的参考图；
-3. 输出 RGB PNG，固定为 128x128，供 A 的训练脚本直接读取。
+3. 输出 RGB PNG，固定为 128x128，供默认整合版训练脚本读取和界面展示；
+   成员 A 的独立参考实现会从原始照片随机裁剪，不直接读取这个输出。
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image, ImageFilter
+
+from .config import PROCESSED_DIR, PROJECT_ROOT, REFERENCE_DIR
+from .hashing import sha256_file
 
 
 QUALITY_THRESHOLDS = {
@@ -114,12 +117,13 @@ def center_square_crop(image: Image.Image) -> Image.Image:
     return image.crop((left, top, left + side, top + side))
 
 
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _display_path(path: Path) -> str:
+    """报告中的仓库内路径使用 POSIX 相对路径，换电脑复现时仍可读。"""
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        return resolved.as_posix()
 
 
 def preprocess(
@@ -130,6 +134,8 @@ def preprocess(
     reject_low_quality: bool = True,
 ) -> dict[str, Any]:
     """读取参考照片，检查质量并写出 RGB PNG。"""
+    input_path = Path(input_path)
+    output_path = Path(output_path)
     image = Image.open(input_path).convert("RGB")
     before = quality_metrics(image)
     quality = evaluate_quality(before)
@@ -144,8 +150,8 @@ def preprocess(
     processed.save(output_path, format="PNG")
 
     return {
-        "input": str(input_path.as_posix()),
-        "output": str(output_path.as_posix()),
+        "input": _display_path(input_path),
+        "output": _display_path(output_path),
         "input_size": list(image.size),
         "crop_size": list(cropped.size),
         "output_size": [size, size],
@@ -182,12 +188,11 @@ def make_degraded_fixtures(reference: Path, fixture_dir: Path) -> dict[str, str]
 def _main() -> int:
     import argparse
 
-    project_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="参考纹理预处理与质量筛选")
-    parser.add_argument("--input", default=str(project_root / "data" / "reference" / "gravel_reference.jpg"))
-    parser.add_argument("--output", default=str(project_root / "data" / "processed" / "gravel_128.png"))
+    parser.add_argument("--input", default=str(REFERENCE_DIR / "gravel_reference.jpg"))
+    parser.add_argument("--output", default=str(PROCESSED_DIR / "gravel_128.png"))
     parser.add_argument("--size", type=int, default=128)
-    parser.add_argument("--report", default=str(project_root / "data" / "preprocessing_report.json"))
+    parser.add_argument("--report", default=str(PROJECT_ROOT / "data" / "preprocessing_report.json"))
     parser.add_argument("--fixtures", action="store_true", help="同时生成模糊/阴影测试样本")
     args = parser.parse_args()
 
@@ -199,7 +204,7 @@ def _main() -> int:
     print(f"metrics: {result['metrics_before']}")
     print(f"quality: {result['quality']['passed']} failed={result['quality']['failed']}")
     if args.fixtures:
-        fixture_dir = project_root / "tests" / "fixtures"
+        fixture_dir = PROJECT_ROOT / "tests" / "fixtures"
         paths = make_degraded_fixtures(Path(args.input), fixture_dir)
         print(f"fixtures: {paths}")
     return 0

@@ -13,7 +13,7 @@
 
 ## 自检
 
-让成员 C 运行：
+在仓库根目录运行（`src/data_prep.py` 会先质检再写出，失败时不会生成覆盖图）：
 
 ```powershell
 python -m src.data_prep --input data/reference/你的新图.jpg --output data/processed/gravel_128.png --report data/preprocessing_report.json
@@ -39,4 +39,4 @@ python -m src.data_prep --input data/reference/你的新图.jpg --output data/pr
 gravel,灰色碎石,data/reference/你的新图.jpg,训练参考图,自拍,组内拍摄,internal,组内原创,2026-12-20,地点/场景/设备/光照条件
 ```
 
-同时更新 `data/reference/CREDITS.md`，再将原图、预处理图和报告一起提交。C 在答辩中要能说出这张照片的来源。
+同时更新 `data/reference/CREDITS.md`，再将原图、预处理图和报告一起提交。答辩时要能说明这张照片的来源、拍摄条件和授权。替换参考图后必须按 `README.md` 重训默认两版模型并重跑评估；A 的独立参考实现也需另行重训或注明使用不同参考图。

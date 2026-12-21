@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import argparse
 
+from src.config import SERVER_HOST, SERVER_PORT
 from src.server import run
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="可平铺游戏地表纹理生成系统")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8501)
+    parser.add_argument("--host", default=SERVER_HOST)
+    parser.add_argument("--port", type=int, default=SERVER_PORT)
     parser.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
     args = parser.parse_args()
     run(args.host, args.port, open_browser=not args.no_open)

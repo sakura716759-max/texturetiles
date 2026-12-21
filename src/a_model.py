@@ -1,12 +1,17 @@
-"""加载本地生成器，推理时无需 torchvision、VGG 或网络连接。"""
+"""当前界面默认的整合版碎石灰度生成器。
+
+文件名 ``a_model.py`` 是合并前遗留的兼容入口，当前实现来自成员 B 的整合版；
+成员 A 的独立参考实现位于 ``src.a_model_texturenet``，不要与这里混淆。
+推理时无需 torchvision、VGG 或网络连接。
+"""
 from functools import lru_cache
-from hashlib import sha256
 
 import torch
 from PIL import Image
 
 from .config import MATERIALS, MODEL_DIR, MODES, SEED_MAX
 from .generator import Generator, VERSION, seed_noise, to_image
+from .hashing import sha256_file
 
 MODEL_LABEL = "多尺度卷积生成器"
 MODEL_VERSION = VERSION
@@ -32,7 +37,7 @@ def load_model(mode):
     settings = data["settings"]
     if data["mode"] != mode or settings["version"] != VERSION:
         raise ValueError(f"{path.name} 的填充方式或版本不匹配")
-    if settings["reference_sha256"] != sha256(MATERIALS["gravel"]["processed"].read_bytes()).hexdigest():
+    if settings["reference_sha256"] != sha256_file(MATERIALS["gravel"]["processed"]):
         raise ValueError("训练图与权重记录不匹配，请用当前参考图重新训练")
     net = Generator(mode, settings["grayscale"])
     net.load_state_dict(data["state_dict"])

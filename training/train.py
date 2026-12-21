@@ -1,7 +1,6 @@
 """python -m training.train --mode both --steps 2000"""
 import argparse
 import csv
-import hashlib
 import json
 import time
 
@@ -12,6 +11,7 @@ from torchvision.transforms.functional import to_tensor
 from src.a_model import checkpoint
 from src.config import MATERIALS, MODES, PROJECT_ROOT, IMAGE_SIZE
 from src.generator import Generator, VERSION, sample_noise, seed_noise, to_image
+from src.hashing import sha256_file
 from .loss import TextureLoss
 
 LOG = PROJECT_ROOT / "experiments" / "training"
@@ -55,7 +55,7 @@ def train(mode, settings, device, objective):
     torch.save({"settings": settings, "mode": mode, "state_dict": model.cpu().state_dict()}, tmp)
     tmp.replace(path)
     meta = dict(settings, mode=mode, seconds=round(time.perf_counter() - started, 2),
-                weight_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+                weight_sha256=sha256_file(path))
     (LOG / f"{mode}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
@@ -78,7 +78,7 @@ def main():
     ref = to_tensor(Image.open(path).convert("RGB")).unsqueeze(0).to(device)
     if ref.shape[-2:] != (IMAGE_SIZE, IMAGE_SIZE):
         parser.error("请先生成 128×128 的预处理图片")
-    settings = dict(version=VERSION, reference_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+    settings = dict(version=VERSION, reference_sha256=sha256_file(path),
                     grayscale=torch.equal(ref[:, 0:1].expand_as(ref), ref),
                     seed=args.seed, steps=args.steps, batch=args.batch, lr=args.lr,
                     loss="VGG16_IMAGENET1K_V1_Gram+10_moments", layers=list(TextureLoss.layers),

@@ -1,7 +1,8 @@
 """生成成员 C 的功能测试记录（xlsx + json）。
 
-运行（需要 openpyxl）：
-    "<bundled-python>" tools/build_test_records.py
+运行（历史材料生成器，需要 openpyxl 和 tests/run_tests.py 的日志，见 tools/README.md）：
+    python -m pip install -r requirements-tools.txt
+    python tools/build_test_records.py
 """
 from __future__ import annotations
 

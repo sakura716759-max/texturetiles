@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import mimetypes
 import threading
-import time
 import traceback
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -18,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image
 
-from . import config
+from . import __version__, config
 from .inference import generate_texture, model_status
 from .seam_metrics import seam_metrics
 from .texture_ops import export_name, rotate_half, save_png, tile_texture
@@ -59,7 +58,11 @@ def config_payload() -> dict:
     return {
         "materials": _material_payload(),
         "modes": list(config.MODES.values()),
-        "defaults": {"material": "gravel", "seed": 2026, "mode": "circular"},
+        "defaults": {
+            "material": config.DEFAULT_MATERIAL,
+            "seed": config.DEFAULT_SEED,
+            "mode": config.DEFAULT_MODE,
+        },
         "model": status,
         "image_size": config.IMAGE_SIZE,
         "tile_grid": config.TILE_GRID,
@@ -74,8 +77,8 @@ def config_payload() -> dict:
 
 
 def parse_generation_args(payload: dict) -> tuple[str, int, str]:
-    material = payload.get("material", "gravel")
-    mode = payload.get("mode", "circular")
+    material = payload.get("material", config.DEFAULT_MATERIAL)
+    mode = payload.get("mode", config.DEFAULT_MODE)
     seed = payload.get("seed")
     if not isinstance(material, str) or material not in config.MATERIALS:
         raise ValueError("未知材质")
@@ -95,8 +98,10 @@ def parse_generation_args(payload: dict) -> tuple[str, int, str]:
 def comparison(material, seed, mode, image, version):
     """参考组不随种子变动。仅在两版模型均可用时生成对照。"""
     other = "zeros" if mode == "circular" else "circular"
+    with Image.open(config.MATERIALS[material]["processed"]) as source:
+        reference = source.convert("RGB")
     images = {
-        "crop": Image.open(config.MATERIALS[material]["processed"]).convert("RGB"),
+        "crop": reference,
         mode: image,
         other: generate_texture(material, seed, other, allow_placeholder=False).image,
     }
@@ -162,7 +167,7 @@ def generate_and_store(material: str, seed: int, mode: str) -> dict:
 
 
 class TextureHandler(BaseHTTPRequestHandler):
-    server_version = "TextureTiles/1.0"
+    server_version = f"TextureTiles/{__version__}"
 
     # ---------- basic helpers ----------
     def log_message(self, fmt: str, *args) -> None:
@@ -298,12 +303,16 @@ class TextureServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def create_server(host: str = "127.0.0.1", port: int = 8501) -> TextureServer:
+def create_server(host: str = config.SERVER_HOST, port: int = config.SERVER_PORT) -> TextureServer:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     return TextureServer((host, port), TextureHandler)
 
 
-def run(host: str = "127.0.0.1", port: int = 8501, open_browser: bool = True) -> None:
+def run(
+    host: str = config.SERVER_HOST,
+    port: int = config.SERVER_PORT,
+    open_browser: bool = True,
+) -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     server = create_server(host, port)
     url = f"http://{host}:{port}"

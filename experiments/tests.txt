@@ -1,3 +1,10 @@
+test_both_modes_generate (test_a_model.AModelTests.test_both_modes_generate) ... skipped '需要 A 的参考权重 models/gravel/{zeros,circular}.pt（按约定不入库）'
+test_different_seeds_change_pixels (test_a_model.AModelTests.test_different_seeds_change_pixels) ... skipped '需要 A 的参考权重 models/gravel/{zeros,circular}.pt（按约定不入库）'
+test_invalid_arguments_are_rejected (test_a_model.AModelTests.test_invalid_arguments_are_rejected) ... skipped '需要 A 的参考权重 models/gravel/{zeros,circular}.pt（按约定不入库）'
+test_same_seed_is_exactly_repeatable (test_a_model.AModelTests.test_same_seed_is_exactly_repeatable) ... skipped '需要 A 的参考权重 models/gravel/{zeros,circular}.pt（按约定不入库）'
+test_weights_are_present (test_a_model.AModelTests.test_weights_are_present) ... skipped '需要 A 的参考权重 models/gravel/{zeros,circular}.pt（按约定不入库）'
+test_checkpoint_roundtrip_and_reproducibility (test_a_model.AReferenceCheckpointTests.test_checkpoint_roundtrip_and_reproducibility) ... ok
+test_default_generator_shape (test_a_model.AReferenceCheckpointTests.test_default_generator_shape) ... ok
 test_blurred_fixture_is_rejected (test_core.DataPreprocessingTests.test_blurred_fixture_is_rejected) ... ok
 test_preprocess_rejects_low_quality_by_default (test_core.DataPreprocessingTests.test_preprocess_rejects_low_quality_by_default) ... ok
 test_preprocess_writes_requested_size (test_core.DataPreprocessingTests.test_preprocess_writes_requested_size) ... ok
@@ -31,8 +38,8 @@ test_periodic_and_jump (test_experiment.SeamTests.test_periodic_and_jump) ... ok
 test_wraparound_no_unsigned_underflow (test_experiment.SeamTests.test_wraparound_no_unsigned_underflow) ... ok
 
 ----------------------------------------------------------------------
-Ran 30 tests in 9.102s
+Ran 37 tests in 2.500s
 
-OK
+OK (skipped=5)
 
-TOTAL=30 FAILURES=0 ERRORS=0
+TOTAL=37 SKIPPED=5 FAILURES=0 ERRORS=0

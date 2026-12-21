@@ -1,12 +1,14 @@
-"""模型适配层：界面只调用 generate_texture(material, seed, mode)。
+"""默认纹理生成器的适配层：界面只调用 generate_texture(material, seed, mode)。
 
-成员 A 的模型通过 `src/a_model.py` 提供，必须暴露：
+默认后端 `src/a_model.py` 是成员 B 整合后的多尺度碎石灰度生成器（文件名是合并
+前遗留的兼容入口，并非成员 A 的参考实现）。后端必须暴露：
 
     generate_texture(material: str, seed: int, mode: str = "circular")
 
 返回值可以是 PIL.Image、numpy.ndarray（H×W×3，uint8 或 0~1 浮点）或
-带 "image" 键的字典。C 的界面不关心 A 用的是什么网络、权重叫什么名字。
-在 A 的模块尚未提供时，只允许返回带明确标记的程序化占位图，方便界面测试。
+带 "image" 键的字典。界面不关心后端用的是什么网络、权重叫什么名字。
+在后端不可用或权重不匹配时，只允许返回带明确标记的程序化占位图，方便界面测试。
+成员 A 的独立参考实现通过 `src/a_model_texturenet.py` 单独调用，不经过此处。
 """
 from __future__ import annotations
 
@@ -46,8 +48,8 @@ _import_error: str | None = None
 _import_attempted = False
 
 
-def _load_a_module():
-    """只尝试导入一次成员 A 的模块，避免每次请求重复加载。"""
+def _load_model_module():
+    """只尝试导入一次默认后端，避免每次请求重复加载。"""
     global _model_module, _import_error, _import_attempted
     with _import_lock:
         if _import_attempted:
@@ -70,14 +72,14 @@ def _load_a_module():
 
 def model_status() -> dict:
     """返回可供页面展示的模型接入状态。"""
-    module = _load_a_module()
+    module = _load_model_module()
     available = module is not None
     if available:
-        label = getattr(module, "MODEL_LABEL", "成员 A 的纹理生成器")
+        label = getattr(module, "MODEL_LABEL", "多尺度卷积生成器")
         version = str(getattr(module, "MODEL_VERSION", "a-model"))
         note = "已接入两套训练权重，点击“三组对照”即可同时查看两版结果和参考图。"
     else:
-        label = "未接入成员 A 的模型"
+        label = "未加载整合版模型"
         version = "placeholder"
         note = (
             f"当前使用程序化占位纹理验证界面流程，不能作为 AI 结果展示"
@@ -119,8 +121,8 @@ def _to_pil_image(value) -> Image.Image:
 
 
 def _module_fingerprint() -> str:
-    """把 A 的模块文件名/修改时间和版本号合成短指纹，用于刷新浏览器缓存。"""
-    module = _load_a_module()
+    """把后端模块文件名/修改时间和版本号合成短指纹，用于刷新浏览器缓存。"""
+    module = _load_model_module()
     version = str(getattr(module, "MODEL_VERSION", "a-model")) if module else "placeholder"
     module_file = Path(getattr(module, "__file__", "")) if module else None
     if module_file and module_file.exists():
@@ -140,7 +142,7 @@ def generate_texture(
 ) -> GenerationResult:
     """生成一张 128×128 RGB 贴图。
 
-    优先调用 A 的 generate_texture；没有模型时，只有 allow_placeholder=True
+    优先调用默认后端的 generate_texture；没有模型时，只有 allow_placeholder=True
     才返回程序化占位图，并在 backend 中标记为 placeholder。
     """
     if material not in config.MATERIALS:
@@ -155,7 +157,7 @@ def generate_texture(
         raise ValueError(f"随机种子必须是 {config.SEED_MIN} 到 {config.SEED_MAX} 之间的整数")
 
     started = time.perf_counter()
-    module = _load_a_module()
+    module = _load_model_module()
     if module is not None:
         cache_key = (material, mode, seed, _module_fingerprint())
         with _cache_lock:
@@ -171,14 +173,14 @@ def generate_texture(
         return GenerationResult(
             image=image.copy(),
             backend="model",
-            model_label=getattr(module, "MODEL_LABEL", "成员 A 的纹理生成器"),
+            model_label=getattr(module, "MODEL_LABEL", "多尺度卷积生成器"),
             generation_ms=round(elapsed_ms, 1),
             version=str(getattr(module, "MODEL_VERSION", "a-model")),
             fingerprint=_module_fingerprint(),
         )
 
     if not allow_placeholder:
-        raise FileNotFoundError(_import_error or "成员 A 的模型尚未提供")
+        raise FileNotFoundError(_import_error or "整合版模型尚未加载")
     image = generate_periodic_placeholder(seed, config.IMAGE_SIZE)
     elapsed_ms = (time.perf_counter() - started) * 1000
     return GenerationResult(

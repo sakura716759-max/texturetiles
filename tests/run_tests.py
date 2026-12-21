@@ -20,8 +20,14 @@ def main() -> int:
     with log_path.open("w", encoding="utf-8") as stream:
         runner = unittest.TextTestRunner(stream=stream, verbosity=2)
         result = runner.run(suite)
-        stream.write(f"\nTOTAL={result.testsRun} FAILURES={len(result.failures)} ERRORS={len(result.errors)}\n")
-    print(f"tests={result.testsRun} failures={len(result.failures)} errors={len(result.errors)}")
+        stream.write(
+            f"\nTOTAL={result.testsRun} SKIPPED={len(result.skipped)} "
+            f"FAILURES={len(result.failures)} ERRORS={len(result.errors)}\n"
+        )
+    print(
+        f"tests={result.testsRun} skipped={len(result.skipped)} "
+        f"failures={len(result.failures)} errors={len(result.errors)}"
+    )
     print(f"log: {log_path}")
     return 0 if result.wasSuccessful() else 1
 

@@ -146,10 +146,16 @@ def quality_panel():
 
 
 def crop_screenshots():
-    main = Image.open(ROOT / "results/screenshots/interface_main.png").convert("RGB")
+    main_path = ROOT / "results/screenshots/interface_main.png"
+    seam_path = ROOT / "results/screenshots/interface_seam.png"
+    missing = [path for path in (main_path, seam_path) if not path.is_file()]
+    if missing:
+        print("[跳过] 缺少运行时界面截图，保留已有报告图：" + ", ".join(str(path) for path in missing))
+        return
+    main = Image.open(main_path).convert("RGB")
     # 控制区和三块画面
     main.crop((0, 470, main.width, main.height)).save(FIG_DIR / "fig_interface_main.png")
-    seam = Image.open(ROOT / "results/screenshots/interface_seam.png").convert("RGB")
+    seam = Image.open(seam_path).convert("RGB")
     seam.crop((0, 1235, seam.width, 1935)).save(FIG_DIR / "fig_seam_center.png")
 
 

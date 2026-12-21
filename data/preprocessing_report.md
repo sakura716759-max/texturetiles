@@ -14,7 +14,7 @@
 | 输入 SHA-256 | `119143c642c63e88e97f42a9d61a3acf9c5f5c3a4ff114982aba150e5f728044` |
 | 输出 SHA-256 | `6d47f154d715a0e1a40c6a07850c5b380563443952dd6ac44b24fac000b5b558` |
 
-`preprocessing_report.json` 由程序自动写出，包含逐项阈值、实际值、输入与输出哈希。
+`preprocessing_report.json` 由程序自动写出，包含逐项阈值、实际值、输入与输出哈希。仓库内的输入和输出以相对仓库根的 POSIX 路径记录，避免写死某台电脑的盘符；仓库外的文件才记录绝对路径。
 
 ## 2. 质量筛选规则
 
@@ -58,8 +58,8 @@
 ## 5. 可重复执行
 
 ```powershell
-# 在 MemberC 目录下
+# 在仓库根目录
 python -m src.data_prep --fixtures
 ```
 
-命令会生成 `processed/gravel_128.png`、`preprocessing_report.json` 和两张测试用退化图。若换成新的自拍参考图，只需传入 `--input` 和 `--output`。
+命令会生成 `data/processed/gravel_128.png`、`data/preprocessing_report.json` 和两张测试用退化图；`--fixtures` 会覆盖它们，正式实验前请先备份。若换成新的自拍参考图，传入 `--input`、`--output`、`--report` 后还需按 `README.md` 重训并重跑评估，不能只替换图片。

@@ -13,6 +13,13 @@ RESULT_DIR = PROJECT_ROOT / "results"
 OUTPUT_DIR = RESULT_DIR / "outputs"
 SCREENSHOT_DIR = RESULT_DIR / "screenshots"
 
+# 命令行入口与 HTTP 接口共用的默认值，避免在不同文件中各写一份。
+SERVER_HOST = "127.0.0.1"
+SERVER_PORT = 8501
+DEFAULT_MATERIAL = "gravel"
+DEFAULT_SEED = 2026
+DEFAULT_MODE = "circular"
+
 IMAGE_SIZE = 128
 TILE_GRID = 3
 MAX_TILES = 5

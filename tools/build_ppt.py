@@ -1,7 +1,8 @@
 """生成成员 C 的答辩 PPT。
 
-运行（需要 python-pptx）：
-    "<bundled-python>" tools/build_ppt.py
+运行（历史材料生成器，需要 python-pptx，见 tools/README.md）：
+    python -m pip install -r requirements-tools.txt
+    python tools/build_ppt.py
 """
 from __future__ import annotations
 

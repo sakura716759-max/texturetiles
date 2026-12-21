@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import time
 from datetime import datetime
 from pathlib import Path
@@ -411,7 +410,9 @@ def main() -> None:
             "allow_flips": not args.no_flips,
         },
     }
-    torch.save(checkpoint, weights_path)
+    temporary_weights = weights_path.with_suffix(weights_path.suffix + ".tmp")
+    torch.save(checkpoint, temporary_weights)
+    temporary_weights.replace(weights_path)
     _save_json(
         run_dir / "training_result.json",
         {

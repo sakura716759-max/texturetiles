@@ -1,4 +1,7 @@
-"""从项目根目录运行 python tools/package_project.py，打包可交付项目。"""
+"""从项目根目录运行 python tools/package_project.py，打包当前可交付项目。
+
+本地需有默认整合版两份权重；打包只写仓库根目录的忽略文件，不上传 Release。
+"""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -6,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
-    "app.py", "README.md", "requirements.txt", "启动演示.cmd",
+    "app.py", "README.md", "requirements.txt", "requirements-tools.txt", "启动演示.cmd",
     "src/*.py", "web/*", "training/*.py", "tests/*.py", "tests/fixtures/*.jpg",
     "data/*.md", "data/*.json", "data/*.csv", "data/reference/*.md",
     "data/reference/gravel_reference.jpg", "data/processed/gravel_128.png",
@@ -15,6 +18,9 @@ INCLUDE = (
     "experiments/tests.txt", "experiments/training/*", "experiments/samples/*.png",
     "experiments/survey/*.png", "experiments/survey/评分表.csv", "tools/package_project.py",
     "report/小组实验报告.docx", "report/figures/model_*.png", "presentation/小组答辩.pptx",
+    "training/*.md", "training/a_texturenet/*.py",
+    "training/records/*", "training/records/gravel_zeros/*", "training/records/gravel_circular/*",
+    "tools/*.py", "tools/*.md",
 )
 
 

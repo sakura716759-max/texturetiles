@@ -19,7 +19,8 @@ data/
 2. 在 `data_sources.csv` 增加一行，填写拍摄者、日期、地点/场景、设备和许可（自拍图一般填“组内原创”）；
 3. 运行 `python -m src.data_prep --input <新图> --output data/processed/gravel_128.png --report data/preprocessing_report.json`；
 4. 如果质量检查失败，按输出的 `failed` 项重拍，而不是用滤镜“救图”；
-5. 让成员 A 用新图重新训练并替换权重，C 再重新跑功能测试。
+5. 默认整合版用 `python -m training.train --mode both --steps 2000 --seed 716 --batch 4 --lr 0.002` 重训并替换两版权重；成员 A 的独立参考实现通过 `python -m training.a_texturenet.train` 单独重训，两套权重路径不同；
+6. 重新运行 `python -m experiments.evaluate --vgg`、`python -m experiments.figures` 和 `python tests/run_tests.py`，按结果更新报告、演示、截图和发布材料；重跑前先备份原有实验记录。
 
 ## 输出规格
 
@@ -30,3 +31,5 @@ data/
 ## 数据与模型的关系
 
 本项目没有分类标签，也不做训练/验证/测试集划分。参考图的作用是提供目标纹理的统计特征；训练完成后，模型输入是新的随机噪声，不需要为每组噪声准备“标准答案”。
+
+默认整合版读取 `processed/gravel_128.png`；成员 A 的参考训练脚本读取 `reference/gravel_reference.jpg` 并随机裁 128×128 小块。`tests/fixtures/` 中两张人工退化图只用于质量筛选测试，不进入训练。

@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 
 import numpy as np
-from PIL import Image, ImageChops
+from PIL import ImageChops
 
 from .image_utils import tile_image
 from .inference import generate_texture, weights_path_for

@@ -64,7 +64,7 @@ def load_checkpoint(
             return _MODEL_CACHE[cache_key]
 
         try:
-            payload = torch.load(path, map_location="cpu", weights_only=False)
+            payload = torch.load(path, map_location="cpu", weights_only=True)
         except Exception as exc:  # pragma: no cover
             raise RuntimeError(f"读取权重失败：{path}") from exc
 
