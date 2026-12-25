@@ -59,8 +59,9 @@ const validationView = (() => {
   function report(job) {
     const {scores, seed, size, plan} = job;
     const groups = scores.methods;
+    const detector = scores.repeat_method === "sliding-8-v2" ? "逐像素滑窗" : "旧版固定网格";
     get("reportContext").textContent = "种子 " + seed + " · 仅评估外围 " +
-      scores.pixels.toLocaleString("zh-CN") + " 个像素 · 原图外围重复率 " + scores.reference_repeat.toFixed(2) + "%";
+      scores.pixels.toLocaleString("zh-CN") + " 个像素 · 原图外围重复率 " + scores.reference_repeat.toFixed(2) + "% · " + detector;
     const rows = get("scoreRows");
     rows.replaceChildren();
     for (const [key, name] of methods) {
@@ -78,10 +79,10 @@ const validationView = (() => {
     }
     get("saveScores").onclick = () => {
       const table = [["方法","种子","原图宽","原图高","训练宽","训练高","外围像素数","原图外围重复率(%)",
-        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)"]];
+        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)","重复检测","模型版本"]];
       for (const [id, name] of methods) {
         table.push([name, seed, plan.width, plan.height, ...size, scores.pixels, scores.reference_repeat,
-          ...fields.map(field => groups[id][field])]);
+          ...fields.map(field => groups[id][field]), detector, job.model_version ?? "ground-fill-v1"]);
       }
       const csv = "\ufeff" + table.map(row => row.join(",")).join("\r\n");
       const a = document.createElement("a");

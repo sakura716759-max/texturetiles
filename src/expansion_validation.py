@@ -31,14 +31,31 @@ def _color_cdf(pixels):
 
 
 def _repeat_percent(image, hidden):
-    """Fraction of exterior 8x8 blocks seen earlier, counting axis flips as copies."""
-    h, w = hidden.shape[0] // 8, hidden.shape[1] // 8
-    exterior = hidden[:8*h, :8*w].reshape(h, 8, w, 8).all(axis=(1, 3))
-    grid = image[:8*h, :8*w].reshape(h, 8, w, 8, 3).swapaxes(1, 2)
-    blocks = grid[exterior]
-    unique = {min(b.tobytes(), b[::-1].tobytes(), b[:, ::-1].tobytes(),
-                  b[::-1, ::-1].tobytes()) for b in blocks}
-    return 100 * (1 - len(unique) / len(blocks))
+    """Count every fully held-out window, including copies at odd offsets.
+
+    Use separable 64-bit fingerprints (modulo 2**64) instead of materializing
+    millions of 8x8 RGB patches. Min over four orientations also matches flips.
+    """
+    windows = np.lib.stride_tricks.sliding_window_view
+    wx = np.power(np.uint64(1000003), np.arange(8, dtype=np.uint64))
+    wy = np.power(np.uint64(1000033), np.arange(8, dtype=np.uint64))
+    codes = []
+    for y in range(0, len(image) - 7, 128):
+        band = slice(y, y + 128 + 7)
+        valid_rows = windows(hidden[band], 8, axis=1).all(axis=-1)
+        valid = windows(valid_rows, 8, axis=0).all(axis=-1)
+        if not valid.any():
+            continue
+        pixels = image[band] @ np.array([65536, 256, 1], dtype=np.uint64)
+        rows = windows(pixels, 8, axis=1)
+        def vertical_min(weights):
+            columns = windows(rows @ weights, 8, axis=0)
+            return np.minimum(columns @ wy, columns @ wy[::-1])
+        codes.append(np.minimum(vertical_min(wx), vertical_min(wx[::-1]))[valid])
+    if not codes:
+        return 0.0
+    values = np.concatenate(codes)
+    return 100 * (1 - np.unique(values).size / values.size)
 
 
 def _seams(image, plan, h, w):
@@ -78,6 +95,7 @@ def evaluate(truth, center, plan, prediction):
         return {key: round(float(value), 4) for key, value in values.items()}
 
     return {"pixels": int(hidden.sum()), "reference_repeat": round(repeats, 4),
+            "repeat_method": "sliding-8-v2",
             "methods": {"tile": measure(_baseline(center, plan, False)),
                         "mirror": measure(_baseline(center, plan, True)),
                         "ai": measure(prediction)}}

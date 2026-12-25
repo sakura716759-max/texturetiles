@@ -116,7 +116,7 @@ class ExpansionJobs:
             device = "cuda" if torch.cuda.is_available() else "cpu"
             torch.set_num_threads(min(torch.get_num_threads(), 4))
             key = hashlib.sha256(f"{VERSION}-{pixels.shape}".encode() + pixels.tobytes()).hexdigest()
-            update("train", .03, device=device, steps=STEPS)
+            update("train", .03, device=device, steps=STEPS, model_version=VERSION)
             net, history, cached = learn(pixels, key, self.root / "models" / f"{key}.pt", device, training)
             update("extend", .67, cached=cached, loss=history, model=key,
                    training_seconds=round(time.monotonic() - start, 2))

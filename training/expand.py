@@ -1,4 +1,4 @@
-"""Learn one RGB texture from masked native-resolution crops. Never fetch pretrained weights."""
+"""Learn one RGB texture from masked crops at multiple scales."""
 import math
 from pathlib import Path
 
@@ -7,9 +7,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-VERSION = "ground-fill-v1"
+VERSION = "ground-fill-v2"
 STEPS = 500
-SIDE = 48
 
 
 class GroundFill(nn.Module):
@@ -44,19 +43,19 @@ class GroundFill(nn.Module):
         return result[0].permute(1, 2, 0).cpu().numpy()
 
 
-def _batch(data, rng, n):
+def _batch(data, rng, n, side):
     device = data.device
     def sample(high):
         return torch.randint(high, (n, 1, 1), device=device, generator=rng)
-    y = torch.arange(SIDE, device=device).view(1, -1, 1)
+    y = torch.arange(side, device=device).view(1, -1, 1)
     x = y.transpose(1, 2)
-    target = data[y + sample(data.shape[0] - SIDE + 1),
-                  x + sample(data.shape[1] - SIDE + 1)].permute(0, 3, 1, 2)
+    target = data[y + sample(data.shape[0] - side + 1),
+                  x + sample(data.shape[1] - side + 1)].permute(0, 3, 1, 2)
     # Alternate open borders and narrow gaps. Score only the nearest three unknown
     # pixels of open borders, which are used to select the next strip at inference.
     axis = torch.where(sample(2).bool(), x, y)
-    axis = torch.where(sample(2).bool(), axis, SIDE - 1 - axis)
-    offset = axis - (sample(SIDE - 24) + 12)
+    axis = torch.where(sample(2).bool(), axis, side - 1 - axis)
+    offset = axis - (sample(side - 24) + 12)
     missing = ((offset >= 0) & ((offset <= sample(3)) | sample(2).bool()))[:, None]
     score = (offset < 3)[:, None]
     return target, missing, score
@@ -73,13 +72,18 @@ def fit(pixels, device, progress, steps=STEPS):
     net.mean.copy_(mean.view_as(net.mean))
     net.std.copy_(std.clamp(min=8).view_as(net.std))
     data = (data - mean) / std.clamp(min=8)
+    # Three native crops for grain, one half-resolution crop for broader context.
+    # The smallest supported source is 64x64. Never pad in unavailable pixels.
+    half = F.avg_pool2d(data.permute(2, 0, 1), 2, 2).permute(1, 2, 0)
+    scales = ((data, 32), (data, 48), (data, 64), (half, min(64, *half.shape[:2])))
     opt = torch.optim.Adam(net.parameters(), lr=.002)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps, eta_min=.0002)
     history = []
     interval = max(1, steps // 100)
     losses = []
     for i in range(1, steps + 1):
-        target, missing, score = _batch(data, rng, 8)
+        level, side = scales[(i - 1) % len(scales)]
+        target, missing, score = _batch(level, rng, 8, side)
         guide = net.soften(target)
         near = F.max_pool2d(missing.float(), 3, 1, 1).bool()
         guess = net(torch.where(near, target, guide), missing)
