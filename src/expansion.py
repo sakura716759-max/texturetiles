@@ -186,7 +186,7 @@ def _soften_jumps(result, photo, plan):
         adjust(strip[::-1], known, len(strip) - start)
 
 
-def expand(photo, plan, model, seed, progress=lambda stage, fraction: None):
+def expand(photo, plan, model, seed, progress=lambda stage, fraction: None, *, pixel=False):
     h, w = photo.shape[:2]
     top, left = plan.top, plan.left
     right, bottom = left + w, top + h
@@ -217,8 +217,12 @@ def expand(photo, plan, model, seed, progress=lambda stage, fraction: None):
             last = _grow_right(frame, ids, np.rot90(photo, k), length, model, rng, grow, last,
                                np.rot90(usage, k))
     done = 0
-    result = _repair(canvas, labels, model, repair)
-    _soften_jumps(result, photo, plan)
+    if pixel:
+        # All selected patches already use source colors. Never interpolate them.
+        result = canvas
+    else:
+        result = _repair(canvas, labels, model, repair)
+        _soften_jumps(result, photo, plan)
     if np.array_equal(photo, np.broadcast_to(photo[..., :1], photo.shape)):
         result[:] = result.mean(axis=2, keepdims=True, dtype=np.float32).round().astype(np.uint8)
     if not np.array_equal(result[top:bottom, left:right], photo):

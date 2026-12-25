@@ -96,7 +96,7 @@ const mapComparison = (() => {
     target.height = Math.round(region[3]*ratio);
     const ctx = target.getContext("2d");
     const W = target.width, H = target.height;
-    ctx.imageSmoothingEnabled = !edge;
+    ctx.imageSmoothingEnabled = !edge && !job.pixel;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(map, ...region, 0, 0, W, H);
     if (edge) {
@@ -152,7 +152,8 @@ const mapComparison = (() => {
   }
 
   function download(c, label) {
-    const name = "ground_" + job.direction + "_" + job.scale + "x_" + job.seed + "_" + label + ".png";
+    const suffix = (job.mode === "structure" ? "_structure" : "") + (job.pixel ? "_pixel" : "");
+    const name = "ground_" + job.direction + "_" + job.scale + "x_" + job.seed + suffix + "_" + label + ".png";
     const alert = get("saveError");
     alert.hidden = true;
     c.toBlob(blob => {
@@ -216,9 +217,17 @@ const mapComparison = (() => {
     get("compareEdge").disabled = edges.length === 1;
     get("edgePosition").value = 50;
     const task = job.validation ? "自我验证 · 中心训练区" : names[job.direction] + " " + job.scale + "×";
+    const geometric = structureOptions.geometric(job);
     get("compareInfo").textContent = task + "   ·   " + w + " × " + h +
-      " → " + p.width + " × " + p.height + " px   ·   AI 种子 " + job.seed;
+      " → " + p.width + " × " + p.height + " px   ·   " +
+      (geometric ? structureOptions.label(job) : "AI 种子 " + job.seed) + (job.pixel ? " · 像素风" : "");
     rows = methods.map(([key, name, description], i) => {
+      if (key === "ai" && geometric) {
+        name = "结构延续";
+        description = "按检测到的直线或砖格周期延伸，无需训练。";
+      } else if (key === "ai" && job.pixel) {
+        description = "模型预测边缘，拼接原色图块，保留硬边。";
+      }
       const map = key === "ai" ? ai : baseline(source, p, key === "mirror");
       const card = get("mapGroup").content.firstElementChild.cloneNode(true);
       const letter = "ABC"[i];

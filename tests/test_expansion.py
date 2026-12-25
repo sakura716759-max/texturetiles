@@ -17,6 +17,7 @@ from src import config, server
 from src.expansion import decode, expand, layout
 from src.expansion_jobs import ExpansionJobs
 from src.expansion_validation import evaluate, split_center, _baseline, _repeat_percent
+from src.structure import continue_structure
 from training.expand import fit, _batch, VERSION
 
 
@@ -162,6 +163,57 @@ class ValidationTests(unittest.TestCase):
         self.assertNotEqual(status["model"], demo.status("demo")["model"])
 
 
+def brick_pattern(y, x):
+    col = (x + 11 * ((y // 13) % 2)) % 22
+    value = np.where((y % 13 < 2) | (col < 2), 35, np.where(col < 5, 217, 160))
+    return np.stack((value, value//2, value//3), axis=-1).astype(np.uint8)
+
+
+class StructureTests(unittest.TestCase):
+    def test_straight_bands_from_center_only(self):
+        y, x = np.indices((256, 256)) - 128
+        for dx, dy in ((2, 1), (2, -1), (1, 2), (1, -2), (0, 1), (1, 0), (1, 1), (4, 3)):
+            with self.subTest(dx=dx, dy=dy):
+                band = np.abs(dx*y - dy*x) <= 8*max(dx, dy)
+                truth = np.repeat(np.where(band, 210, 45).astype(np.uint8)[..., None], 3, axis=2)
+                result, info = continue_structure(*split_center(truth))
+                self.assertEqual(info["strategy"], "linear")
+                self.assertTrue(np.array_equal(result, truth))
+
+    def test_off_center_road_in_rectangular_crop(self):
+        y, x = np.indices((192, 416))
+        for dy in (-1, 1):
+            with self.subTest(dy=dy):
+                band = np.abs(2*(y-156) - dy*(x-208)) <= 16
+                truth = np.repeat(np.where(band, 200, 50).astype(np.uint8)[..., None], 3, axis=2)
+                result, info = continue_structure(*split_center(truth))
+                self.assertEqual(info["vector"], [2, dy])
+                self.assertTrue(np.array_equal(result, truth))
+
+    def test_periodic_stripes_on_one_axis(self):
+        y, x = np.indices((163, 217))
+        for axis, period in ((x, [11, 1]), (y, [1, 11])):
+            truth = np.repeat(np.where(axis % 11 < 2, 35, 160).astype(np.uint8)[..., None], 3, axis=2)
+            result, info = continue_structure(*split_center(truth))
+            self.assertEqual(info["period"], period)
+            self.assertTrue(np.array_equal(result, truth))
+
+    def test_brick_phase_all_directions(self):
+        h, w = 79, 107
+        source = brick_pattern(*np.indices((h, w)))
+        for direction in ("all", "left", "right", "up", "down"):
+            for scale in (2, 4):
+                p = layout((w, h), direction, scale)
+                y, x = np.indices((p.height, p.width))
+                result, info = continue_structure(source, p)
+                self.assertEqual(info["period"], [22, 26])
+                self.assertTrue(np.array_equal(result, brick_pattern(y-p.top, x-p.left)))
+
+    def test_texture_and_plain_color_reject_false_geometry(self):
+        for source in (sample(), np.full_like(sample(), 48)):
+            self.assertIsNone(continue_structure(source, layout((95, 71), "all", 2)))
+
+
 class ExpansionApiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
@@ -277,3 +329,47 @@ class ExpansionApiTests(unittest.TestCase):
             finally:
                 resume.set()
             self.assertEqual(self.wait(job)["stage"], "cancelled")
+
+    def test_geometry_skips_training_and_keeps_validation_blind(self):
+        truth = brick_pattern(*np.indices((161, 215)))
+        center, p = split_center(truth)
+        altered = np.zeros_like(truth)
+        altered[p.top:p.top+len(center), p.left:p.left+center.shape[1]] = center
+        with patch("training.expand.learn", side_effect=AssertionError("unexpected training")):
+            a, b = [self.wait(self.req("?mode=structure&pixel=1&validate=1", encoded(photo)))
+                    for photo in (truth, altered)]
+        for job in (a, b):
+            self.assertEqual(job["stage"], "done")
+            self.assertEqual(job["strategy"], "periodic")
+            self.assertNotIn("model", job)
+            self.assertEqual(job["loss"], [])
+            with urllib.request.urlopen(self.base+"/"+job["id"]+"/export") as response:
+                self.assertIn("_structure_pixel.png", response.headers["Content-Disposition"])
+                self.assertTrue(np.array_equal(decode(response.read()), truth))
+        self.assertEqual(a["scores"]["methods"]["ai"]["mae"], 0)
+        self.assertGreater(b["scores"]["methods"]["ai"]["mae"], 0)
+
+    @patch("torch.cuda.is_available", return_value=False)
+    @patch("training.expand.STEPS", 4)
+    def test_pixel_fallback_keeps_palette(self, _):
+        rgb = np.array([[19, 31, 50], [63, 140, 85], [245, 203, 82]], np.uint8)
+        sample_rgb = rgb[np.random.default_rng(9).integers(3, size=(65, 81))]
+        for mode in ("structure", "texture"):
+            job = self.wait(self.req("?mode="+mode+"&pixel=1", encoded(sample_rgb)))
+            self.assertEqual(job["strategy"], "texture")
+            self.assertTrue(job["pixel"])
+            self.assertTrue(job["preserved"])
+            with urllib.request.urlopen(self.base+"/"+job["id"]+"/map.png") as response:
+                pixels = decode(response.read())
+            self.assertTrue(np.isin(pixels.view("V3"), rgb.view("V3")).all())
+
+    def test_reject_unknown_or_ambiguous_render_settings(self):
+        # Exercise the upload path with more than one socket buffer of data.
+        raw = encoded(np.random.default_rng(17).integers(256, size=(256, 256, 3), dtype=np.uint8))
+        for query, expected in (("?mode=wrong", "扩图方式"), ("?pixel=2", "pixel"),
+                                ("?mode=structure&mode=texture", "mode"), ("?pixel=0&pixel=1", "pixel")):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.req(query, raw)
+            self.assertEqual(e.exception.code, 400)
+            with e.exception as response:
+                self.assertIn(expected, json.load(response)["error"])

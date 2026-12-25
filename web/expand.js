@@ -3,11 +3,12 @@ const el = id => document.getElementById(id);
 const all = selector => Array.from(document.querySelectorAll(selector));
 const format = (w, h) => w + " × " + h;
 const apiRoot = "/api/expand";
-const state = { source: null, size: null, direction: "all", scale: 2, job: null,
+const state = { source: null, size: null, direction: "all", scale: 2, job: null, method: "texture",
                 busy: false, objectUrl: null, mode: "outline", task: null, validate: false };
-const stages = {prepare: "准备训练", train: "学习地面纹理", extend: "沿边缘扩充", restore: "修复接缝和细节",
+const stages = {prepare: "准备样本", detect: "检测周期与直线", train: "学习地面纹理", extend: "沿边缘扩充", restore: "修复接缝和细节",
                 evaluate: "比对真实外围", done: "扩充完成", cancelled: "任务已取消", failed: "任务失败"};
 const isDemo = id => id === "demo" || id === "validation-demo";
+const settingsMatch = job => (job?.mode ?? "texture") === state.method && !!job?.pixel === el("pixel").checked;
 const finished = job => ["done", "cancelled", "failed"].includes(job.stage);
 
 async function request(url, body) {
@@ -46,7 +47,7 @@ function plan() {
 
 function matches() {
   const j = state.job;
-  return j?.stage === "done" && Boolean(j.validation) === state.validate
+  return j?.stage === "done" && settingsMatch(j) && Boolean(j.validation) === state.validate
     && (state.validate || (j.direction === state.direction && j.scale === state.scale))
     && el("seed").value !== "" && j.seed === Number(el("seed").value);
 }
@@ -70,6 +71,17 @@ function draw() {
   const mode = ready ? state.mode : "original";
   const job = state.job;
   const validate = state.validate;
+  const structure = state.method === "structure";
+  const geometric = ready && structureOptions.geometric(job);
+  const pixel = el("pixel").checked;
+  document.body.classList.toggle("pixel-art", pixel);
+  el("predictionLabel").textContent = document.querySelector('[data-validation-view="ai"]').textContent =
+    geometric ? "结构还原" : structure && !ready ? "还原图" : "AI 还原";
+  for (const b of all("[data-method-mode]")) {
+    b.setAttribute("aria-pressed", String(state.method === b.dataset.methodMode));
+  }
+  el("styleNote").textContent = (structure ? "优先沿直线或砖格周期延伸，无法识别时使用 AI 纹理。" :
+    "多尺度训练，按纹理和边缘选块。") + (pixel ? "只取样本原色，关闭平滑。" : "");
   el("dirTitle").hidden = el("directions").hidden = el("scaleControl").hidden = validate;
   el("validationIntro").hidden = el("centerInfo").hidden = el("validationModes").hidden = !validate;
   el("modes").hidden = validate;
@@ -81,7 +93,7 @@ function draw() {
   for (const button of all("[data-task]")) {
     button.setAttribute("aria-pressed", String(validate === (button.dataset.task === "validate")));
   }
-  if (job?.stage === "done" && Boolean(job.validation) === validate) el("stage").textContent = (ready ? "" : "上次") +
+  if (job?.stage === "done" && settingsMatch(job) && Boolean(job.validation) === validate) el("stage").textContent = (ready ? "" : "上次") +
     (job.validation ? "验证完成" : "扩充完成");
   for (const key of ["scale", "direction", "view"]) {
     for (const button of all("[data-" + key + "]")) {
@@ -97,14 +109,13 @@ function draw() {
   el("dimensions").textContent = format(p.width,p.height) + " px";
   const input = validate ? format(p.w,p.h) : format(...state.size);
   el("summary").textContent = input + " → " + format(p.width,p.height) + " px";
-  el("tag").textContent = ready ? (isDemo(job.id) ? "草地示例" : "已完成") :
+  el("tag").textContent = ready ? (isDemo(job.id) ? "草地示例" : structureOptions.label(job)) :
     state.task ? "进行中" : "范围预览";
   el("details").textContent = ready ? "原图像素已校验 · 导出的 PNG 不含标记" :
-    "斜线区域将由模型补充，原图保持不变。";
-  el("start").textContent = job?.stage === "done" && job.id !== "demo" ?
-    (ready ? "换个种子再扩图" : "复用模型并扩图") : "开始训练并扩图";
-  if (validate) el("start").textContent = ready ? "重新验证当前种子" : "开始自我验证";
-  else if (job?.validation) el("start").textContent = "开始训练并扩图";
+    "斜线标出待扩充区域，原图保持不变。";
+  if (validate) el("start").textContent = ready ? "再次验证" : "开始自我验证";
+  else if (structure) el("start").textContent = ready ? "再次扩图" : "检测结构并扩图";
+  else el("start").textContent = ready && !isDemo(job.id) ? "换个种子再扩图" : "开始训练并扩图";
   validationView.draw(validate, p, ready ? job : null);
   el("export").hidden = !ready;
   if (ready) el("export").href = apiRoot + "/" + job.id + "/export";
@@ -123,6 +134,11 @@ function readings(job) {
   el("device").textContent = job?.device ? (job.device === "cuda" ? "GPU · CUDA" : "CPU") : "";
   el("progress").value = job?.fraction ?? 0;
   el("lossPanel").hidden = !values.length;
+  if (done && structureOptions.geometric(job)) {
+    el("trainingNote").textContent = structureOptions.label(job) + " · " + job.seconds +
+      " 秒。使用几何延续，未训练模型，结果不随种子变化。";
+    return;
+  }
   if (values.length) {
     const [step, loss] = values.at(-1);
     el("step").textContent = step + " / " + job.steps + " 步";
@@ -137,6 +153,7 @@ function readings(job) {
       (job.model_version === "ground-fill-v2" ? " · 多尺度训练" : " · 旧版单尺度") +
       " · " + (job.seconds ?? job.training_seconds) + " 秒" :
     job && !finished(job) ? "训练在本机运行，刷新此页可恢复进度。" :
+    state.method === "structure" ? "识别出直线或重复砖格时直接延续，结果不受种子影响。" :
     "首次扩图会进行 500 步多尺度训练。相同图片可复用权重。";
 }
 
@@ -168,12 +185,17 @@ async function selectSource(blob, name) {
   readings(null);
 }
 
-async function choose(getBlob, name) {
+async function choose(getBlob, name, preset) {
   if (state.busy) return;
   busy(true);
   error();
   try {
     await selectSource(await getBlob(), name);
+    if (preset) {
+      state.method = preset;
+      el("pixel").checked = preset === "structure";
+      readings(null);
+    }
     history.replaceState(null, "", state.validate ? "/expand?validate=1" : "/expand");
   } catch (e) { error(e.message); }
   finally { busy(false); draw(); }
@@ -182,7 +204,7 @@ async function choose(getBlob, name) {
 async function poll(job) {
   state.task = job.id;
   busy(true);
-  state.job = job;
+  state.job = finished(job) ? null : job;
   state.mode = "outline";
   validationView.reset();
   draw();
@@ -210,6 +232,8 @@ async function openJob(id) {
     const original = await fetch(apiRoot + "/" + id + "/original.png");
     await selectSource(await original.blob(), isDemo(id) ? "草地" : "本地样本");
     state.validate = Boolean(job.validation);
+    state.method = job.mode ?? "texture";
+    el("pixel").checked = !!job.pixel;
     state.direction = job.direction;
     state.scale = job.scale;
     el("seed").value = job.seed;
@@ -234,13 +258,13 @@ el("compareMaps").onclick = showComparison;
 for (const button of all("[data-task]")) button.onclick = () => {
   const validate = button.dataset.task === "validate";
   if (state.busy || state.validate === validate) return;
-  if (isDemo(state.job?.id) && Number(el("seed").value) === state.job.seed) {
+  if (isDemo(state.job?.id) && settingsMatch(state.job) && Number(el("seed").value) === state.job.seed) {
     return openJob(validate ? "validation-demo" : "demo");
   }
   state.validate = validate;
   validationView.reset();
   error();
-  readings(Boolean(state.job?.validation) === validate ? state.job : null);
+  readings(settingsMatch(state.job) && Boolean(state.job?.validation) === validate ? state.job : null);
   draw();
 };
 for (const button of all("[data-validation-view]")) button.onclick = () => {
@@ -259,8 +283,10 @@ function shuffle() {
 el("settings").addEventListener("submit", async event => {
   event.preventDefault();
   if (state.busy || !state.source) return;
-  if (!state.validate && matches() && state.job.id !== "demo") shuffle();
+  if (!state.validate && state.method === "texture" && matches() && !isDemo(state.job.id)) shuffle();
   const params = new URLSearchParams({seed:el("seed").value});
+  params.set("mode", state.method);
+  params.set("pixel", el("pixel").checked ? "1" : "0");
   if (state.validate) params.set("validate", "1");
   else {
     params.set("direction", state.direction);
@@ -296,7 +322,21 @@ el("upload").ondrop = event => {
   if (file) choose(() => file, "上传图片");
 };
 el("grass").onclick = () => openJob(state.validate ? "validation-demo" : "demo");
-el("gravel").onclick = () => choose(async () => (await fetch("/media/reference/gravel_reference.jpg")).blob(), "碎石");
+el("gravel").onclick = () => choose(async () => (await fetch("/media/reference/gravel_reference.jpg")).blob(), "碎石", "texture");
+for (const [id, label] of [["road","道路"],["brick","砖墙"]]) {
+  el(id).onclick = () => choose(() => structureOptions.sample(id), label, "structure");
+}
+function changeMethod() {
+  error();
+  readings(matches() ? state.job : null);
+  validationView.reset();
+  draw();
+}
+el("pixel").onchange = changeMethod;
+for (const b of all("[data-method-mode]")) b.onclick = () => {
+  state.method = b.dataset.methodMode;
+  changeMethod();
+};
 el("shuffle").onclick = shuffle;
 el("seed").oninput = () => { error(); draw(); };
 for (const b of all("[data-direction],[data-scale],[data-view]")) b.onclick = () => {

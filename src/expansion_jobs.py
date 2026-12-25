@@ -15,6 +15,7 @@ from PIL import Image
 from . import config
 from .expansion import decode, expand, layout
 from .expansion_validation import evaluate, split_center
+from .structure import continue_structure
 
 
 class Busy(Exception):
@@ -45,7 +46,9 @@ class ExpansionJobs:
     def original_path(self, job):
         return self.folder("demo" if job == "validation-demo" else job) / "original.png"
 
-    def submit(self, raw, direction, scale, seed, *, validate=False):
+    def submit(self, raw, direction, scale, seed, *, validate=False, mode="texture", pixel=False):
+        if mode not in ("texture", "structure") or type(pixel) is not bool:
+            raise ValueError("扩图方式或像素风设置无效。")
         if type(seed) is not int or not 0 <= seed <= config.SEED_MAX:
             raise ValueError("随机种子必须是 0 到 4294967295 的整数。")
         with self.lock:
@@ -66,7 +69,7 @@ class ExpansionJobs:
             Image.fromarray(photo).save(folder / "original.png", compress_level=1)
             self.active = dict(id=job, stage="prepare", fraction=0, loss=[], seed=seed,
                                scale=scale, direction=direction, size=[w, h], plan=asdict(plan),
-                               validation=validate)
+                               validation=validate, mode=mode, pixel=pixel)
             self.stop.clear()
             try:
                 threading.Thread(target=self._run, args=(pixels, plan), daemon=True).start()
@@ -101,8 +104,7 @@ class ExpansionJobs:
                     raise Cancelled()
                 self.active.update(stage=stage, fraction=round(fraction, 4), **values)
 
-        outcome = {"stage": "cancelled"}
-        try:
+        def learned():
             import torch
             from training.expand import STEPS, VERSION, learn
 
@@ -116,11 +118,26 @@ class ExpansionJobs:
             device = "cuda" if torch.cuda.is_available() else "cpu"
             torch.set_num_threads(min(torch.get_num_threads(), 4))
             key = hashlib.sha256(f"{VERSION}-{pixels.shape}".encode() + pixels.tobytes()).hexdigest()
-            update("train", .03, device=device, steps=STEPS, model_version=VERSION)
+            update("train", .03, device=device, steps=STEPS, model_version=VERSION, strategy="texture")
             net, history, cached = learn(pixels, key, self.root / "models" / f"{key}.pt", device, training)
             update("extend", .67, cached=cached, loss=history, model=key,
                    training_seconds=round(time.monotonic() - start, 2))
-            result = expand(pixels, plan, net, self.active["seed"], progress)
+            return expand(pixels, plan, net, self.active["seed"], progress, pixel=self.active["pixel"])
+
+        outcome = {"stage": "cancelled"}
+        try:
+            match = None
+            if self.active["mode"] == "structure":
+                update("detect", .01)
+                match = continue_structure(pixels, plan)
+            if match is None:
+                result = learned()
+            else:
+                result, metadata = match
+                update("extend", .91, **metadata)
+            h, w = pixels.shape[:2]
+            if not np.array_equal(result[plan.top:plan.top+h, plan.left:plan.left+w], pixels):
+                raise RuntimeError("原图校验失败。")
             report = {}
             if self.active["validation"]:
                 update("evaluate", .93)
