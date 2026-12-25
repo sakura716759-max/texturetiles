@@ -202,6 +202,28 @@
           q("#seed").dispatchEvent(new Event("input"));
           check("B-36", "更换种子后不展示旧成绩", q("#validationReport").hidden &&
             q("#export").hidden && q("#compareMaps").disabled);
+          for (const [id, name, expected] of [["road","道路","直线步长"], ["brick","砖墙","砖格周期"]]) {
+            const offset = id === "road" ? 37 : 40;
+            q("#"+id).click();
+            const ready = await waitFor(() => q("#filename").textContent.includes(name) && !q("#start").disabled, 5000);
+            check("B-"+offset, name+"选择结构模式并开启原色", ready && q("#pixel").checked &&
+              q('[data-method-mode="structure"]').getAttribute("aria-pressed") === "true");
+            if (!ready) continue;
+            q("#start").click();
+            const complete = await waitFor(() => !q("#validationReport").hidden && !q("#compareMaps").disabled, 15000);
+            check("B-"+(offset+1), name+"从中心还原并正确标记未训练", complete &&
+              q("#tag").textContent.includes(expected) && q("#lossPanel").hidden &&
+              q("#scoreRows").rows[2].cells[1].textContent === "0.0000");
+            if (!complete) break;
+            q("#compareMaps").click();
+            check("B-"+(offset+2), name+"对照标注几何来源", maps().length === 3 &&
+              q('[data-method="ai"] h2').textContent === "结构延续" &&
+              q("#compareInfo").textContent.includes(expected));
+            q("#backToMap").click();
+          }
+          q("#pixel").click();
+          check("B-43", "切换保色后隐藏旧结果", q("#export").hidden && q("#validationReport").hidden &&
+            q("#compareMaps").disabled);
         }
       }
       report.finished = new Date().toISOString();

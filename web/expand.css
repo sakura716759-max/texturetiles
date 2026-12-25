@@ -11,6 +11,15 @@ button:disabled, fieldset:disabled button { cursor:default; opacity:.55 }
 button:focus-visible,a:focus-visible { outline:3px solid var(--gold); outline-offset:2px }
 .samples { font-size:12px; color:var(--ink-soft) }
 .samples button { color:var(--moss); background:none; border:0; padding:2px; text-decoration:underline; text-underline-offset:3px }
+.samples { flex-wrap:wrap; justify-content:flex-end; gap:5px }
+.style-bar { margin:14px 0 6px; font-size:13px }
+.style-bar h3 { margin:0 }
+.style-bar label { color:var(--moss-dark); cursor:pointer; display:flex; align-items:center; gap:6px }
+#pixel { margin:0; accent-color:var(--moss) }
+#styleNote { margin:6px 0 0 }
+.pixel-art #world img,.pixel-art #validationLayer,.pixel-art .map-frame canvas { image-rendering:pixelated }
+.preview-bar { flex-wrap:wrap }
+.preview-bar .heading { flex-wrap:wrap }
 #upload { display:flex; align-items:center; gap:12px; padding:9px; text-align:left; border:1px dashed var(--line-strong); background:#f7f5ec; border-radius:12px; width:100%; margin:15px 0 7px }
 #upload.hover,#upload:hover { border-color:var(--moss); background:#eef1e8 }
 #upload img { object-fit:cover; border-radius:6px; flex-shrink:0 }
