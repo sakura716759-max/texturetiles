@@ -80,7 +80,7 @@ function draw() {
   for (const b of all("[data-method-mode]")) {
     b.setAttribute("aria-pressed", String(state.method === b.dataset.methodMode));
   }
-  el("styleNote").textContent = (structure ? "优先沿直线或砖格周期延伸，无法识别时使用 AI 纹理。" :
+  el("styleNote").textContent = (structure ? "尝试延续砖格、直路、平缓弯道和正交路口，无法识别时使用 AI 纹理。" :
     "多尺度训练，按纹理和边缘选块。") + (pixel ? "只取样本原色，关闭平滑。" : "");
   el("dirTitle").hidden = el("directions").hidden = el("scaleControl").hidden = validate;
   el("validationIntro").hidden = el("centerInfo").hidden = el("validationModes").hidden = !validate;
@@ -135,9 +135,12 @@ function readings(job) {
   el("progress").value = job?.fraction ?? 0;
   el("lossPanel").hidden = !values.length;
   if (done && structureOptions.geometric(job)) {
-    if (job.strategy === "road") {
-      el("trainingNote").textContent = "按方向 (" + job.vector.join(", ") +
-        ") 延伸。路面和背景分别取色，无需训练。已知区拟合度 " + (job.fit_iou*100).toFixed(1) +
+    if (job.fit_iou != null) {
+      const description = job.strategy === "curve" ? "沿二次曲线延伸，远处转为切线。" :
+        job.strategy === "junction" ? "沿已有的 " + job.arms + " 个出口延伸。" :
+        "按方向 (" + job.vector.join(", ") + ") 延伸。";
+      el("trainingNote").textContent = description +
+        "路面和背景分别取色，无需训练。已知区拟合度 " + (job.fit_iou*100).toFixed(1) +
         "%，该数值只描述已知区域。";
       return;
     }
@@ -159,7 +162,7 @@ function readings(job) {
       (job.model_version === "ground-fill-v2" ? " · 多尺度训练" : " · 旧版单尺度") +
       " · " + (job.seconds ?? job.training_seconds) + " 秒" :
     job && !finished(job) ? "训练在本机运行，刷新此页可恢复进度。" :
-    state.method === "structure" ? "识别出直线或重复砖格时直接延续，结果不受种子影响。" :
+    state.method === "structure" ? "识别出规则道路或砖格时直接延续，结果不受种子影响。" :
     "首次扩图会进行 500 步多尺度训练。相同图片可复用权重。";
 }
 
@@ -183,6 +186,8 @@ async function selectSource(blob, name) {
   state.source = blob;
   state.job = null;
   el("filename").textContent = name + " · " + format(...state.size);
+  document.querySelectorAll(".samples button").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.textContent === name)));
   el("thumb").src = el("source").src = url;
   await el("source").decode();
   el("thumb").hidden = false;
@@ -329,7 +334,7 @@ el("upload").ondrop = event => {
 };
 el("grass").onclick = () => openJob(state.validate ? "validation-demo" : "demo");
 el("gravel").onclick = () => choose(async () => (await fetch("/media/reference/gravel_reference.jpg")).blob(), "碎石", "texture");
-for (const [id, label] of [["road","道路"],["brick","砖墙"],["noisy","带噪直路"]]) {
+for (const [id, label] of [["road","道路"],["brick","砖墙"],["noisy","带噪直路"],["curve","弯道"],["junction","丁字路口"]]) {
   el(id).onclick = () => choose(() => structureOptions.sample(id), label, "structure");
 }
 function changeMethod() {

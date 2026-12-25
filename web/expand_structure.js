@@ -4,13 +4,15 @@
 // without uploading private images or downloading third-party assets.
 const structureOptions = (() => {
   function geometric(job) {
-    return ["periodic", "linear", "road"].includes(job?.strategy);
+    return ["periodic", "linear", "road", "curve", "junction"].includes(job?.strategy);
   }
 
   function label(job) {
     if (job.strategy === "periodic") return "砖格周期 " + job.period.join(" × ");
     if (job.strategy === "linear") return "直线步长 (" + job.vector.join(", ") + ")";
     if (job.strategy === "road") return "带噪直路 · 宽 " + job.band_width + " px";
+    if (job.strategy === "curve") return "弯道 · " + (job.axis === "x" ? "横向" : "纵向") + "延续";
+    if (job.strategy === "junction") return job.arms === 3 ? "丁字路口" : "十字路口";
     return job.mode === "structure" ? "未检出规则结构 · AI 纹理" : "AI 纹理";
   }
 
@@ -35,7 +37,7 @@ const structureOptions = (() => {
           ctx.fillRect(x, y-1, 1, 3);
         }
       }
-    } else if (type === "noisy") {
+    } else if (["noisy", "curve", "junction"].includes(type)) {
       const frame = ctx.createImageData(c.width, c.height);
       let seed = 42;
       function grain() {
@@ -44,7 +46,9 @@ const structureOptions = (() => {
       }
       for (let y = 0; y < c.height; y++) {
         for (let x = 0; x < c.width; x++) {
-          const path = Math.abs(3*y + x - 496) <= 43;
+          const path = type === "curve" ? Math.abs(y - 86 - (x - 158)**2/240) <= 11 :
+            type === "junction" ? Math.abs(y - 105) <= 12 || (y > 105 && Math.abs(x - 170) <= 10) :
+            Math.abs(3*y + x - 496) <= 43;
           const delta = grain() + grain();
           const i = 4*(y*c.width + x);
           frame.data[i] = (path ? 202 : 75) + delta;
