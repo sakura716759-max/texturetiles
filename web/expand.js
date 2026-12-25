@@ -135,6 +135,12 @@ function readings(job) {
   el("progress").value = job?.fraction ?? 0;
   el("lossPanel").hidden = !values.length;
   if (done && structureOptions.geometric(job)) {
+    if (job.strategy === "road") {
+      el("trainingNote").textContent = "按方向 (" + job.vector.join(", ") +
+        ") 延伸。路面和背景分别取色，无需训练。已知区拟合度 " + (job.fit_iou*100).toFixed(1) +
+        "%，该数值只描述已知区域。";
+      return;
+    }
     el("trainingNote").textContent = structureOptions.label(job) + " · " + job.seconds +
       " 秒。使用几何延续，未训练模型，结果不随种子变化。";
     return;
@@ -323,7 +329,7 @@ el("upload").ondrop = event => {
 };
 el("grass").onclick = () => openJob(state.validate ? "validation-demo" : "demo");
 el("gravel").onclick = () => choose(async () => (await fetch("/media/reference/gravel_reference.jpg")).blob(), "碎石", "texture");
-for (const [id, label] of [["road","道路"],["brick","砖墙"]]) {
+for (const [id, label] of [["road","道路"],["brick","砖墙"],["noisy","带噪直路"]]) {
   el(id).onclick = () => choose(() => structureOptions.sample(id), label, "structure");
 }
 function changeMethod() {

@@ -105,11 +105,19 @@ python -m venv .venv
 
 ### 直路、砖缝与像素风
 
-在[自我验证页](http://127.0.0.1:8501/expand?validate=1)点「道路」或「砖墙」，页面会选中「结构延续」和「像素风保色」。点「开始自我验证」，再打开「三组对照」检查道路中线和砖缝能否跨过原图边界。也可在常规扩图中试用这两个示例。
+在[自我验证页](http://127.0.0.1:8501/expand?validate=1)点「道路」「带噪直路」或「砖墙」，页面会选中「结构延续」和「像素风保色」。点「开始自我验证」，再打开「三组对照」检查道路中线和砖缝能否跨过原图边界。也可在常规扩图中试用这三个示例。
 
-- 「结构延续」先查找横纵两个方向的重复周期，再尝试检测直线的整数步长。检测成功时按原图坐标延续图案，显示周期或步长。几何算法无需训练，不显示损失曲线，换种子也不会改变结果。未检测到规则时自动使用自然纹理模型。
+- 「结构延续」先查找横纵两个方向的重复周期，再依次尝试带噪直路拟合和直线整数平移。检测成功时按原图坐标延续图案，显示周期、路宽或步长。几何算法无需训练，不显示损失曲线，换种子也不会改变结果。未检测到规则时自动使用自然纹理模型。
 - 「像素风保色」在两种模式下都可使用。纹理模型仍会预测边缘并帮助选块，随后跳过混色和接缝修复，新增像素只取自已知区域的 RGB 颜色。这样能保留色板，也可能使块与块之间的拼接更明显。几何算法本身就只取样本原色。
-- 两张内置图均为 320 × 224 的程序绘图。用中心 160 × 112 做验证，道路检测到步长 (8, 4)，砖墙检测到周期 36 × 36，两图的外围像素误差均为 0。这个结果只验证了两种规则的对齐。透视、弯道、岔路、遮挡及非周期图案可能导致误判或回退。
+- 「道路」和「砖墙」均为 320 × 224 的程序绘图。用中心 160 × 112 做验证，道路检测到步长 (8, 4)，砖墙检测到周期 36 × 36，两图的外围像素误差均为 0。这个结果只验证了两种规则的对齐。透视、弯道、岔路、遮挡及非周期图案可能导致误判或回退。
+
+### 带噪直路复测
+
+在[自我验证页](http://127.0.0.1:8501/expand?validate=1)选「带噪直路」，点「开始自我验证」和「三组对照」。观察路面在原图之外是否出现多余分支，再看误差图。内置彩色样例只使用中心 160 × 112，拟合方向为 (3, −1)，估计路宽为 27.51 像素。留出的 53,760 个像素上，直接平铺、镜像和结构延续的 RGB 平均绝对误差分别为 35.88、32.97、14.88。
+
+该方法适合路面与背景颜色分明、路宽近似恒定、穿过至少两条边的单条直路。程序分别从两类已知像素中取色，保留中心原图。即使路形延续正确，随机颗粒位置也会不同。`fit_iou` 只衡量已知区域内的拟合，不能据此推断外围准确率。
+
+运行 `python -m experiments.evaluate_roads` 可单独复测灰度合成斜路。程序只用中心 128 × 128 恢复到 256 × 256，在外围按灰度阈值 128 分出路面，按预测与真实路面的交集面积除以并集面积计算 IoU。在同一张带噪图上，单图纹理模型用 32 个推理种子得到的平均 IoU 为 28.07%，确定性的结构延续执行一次为 100%。另外 32 张不同方向、噪声和偏移的合成直路也均为 100%。这些样例无法代表真实弯道和岔路。复测会重新训练纹理模型，数值可能随运行环境波动。输出位于 `results/roads/`，本轮[逐次记录](experiments/road_metrics.csv)和[验收摘要](experiments/validation_pr6.json)随仓库保存。
 
 ### 地图扩充的三组对照
 
@@ -165,7 +173,7 @@ python -m venv .venv
 
 本机默认只监听 `127.0.0.1`。上传后解码的图片、任务状态和输出保存在 `results/expansions/<任务编号>/`，专属权重缓存在 `results/expansions/models/`。任务记录保留到本地手动清理，取消不会删除已保存的样本或已训练好的权重。含任务编号的地址可重新打开结果。打包工具不会收录这些私人文件。
 
-通过 `python tests/run_tests.py` 运行测试。可用 `python tools/build_expansion_demo.py` 重新生成公开草地示例，备齐[六份权重](models/README.md)后，运行 `python tools/package_project.py --expand` 在本地生成 `TextureTiles-地图扩充版.zip`。原有实验报告、对照表和答辩材料仍对应碎石实验。
+通过 `python tests/run_tests.py` 运行测试。可用 `python tools/build_expansion_demo.py` 重新生成公开草地示例，备齐[六份权重](models/README.md)后，运行 `python tools/package_project.py --expand` 在本地生成 `TextureTiles-PR6-地图扩充版.zip`。包内含新版报告和答辩稿，同时保留早期碎石实验材料。
 
 ## 草地演示
 
@@ -178,7 +186,7 @@ python -m venv .venv
 | 128 × 128 | 0.0893 | 0.0571 | 21 / 32 |
 | 512 × 512 | 0.1046 | 0.0357 | 31 / 32 |
 
-两组高清图使用相同的草地超分权重与周期扩边。结果仅覆盖这一份草地样本和当前权重。下方原有实验报告、答辩材料和三组汇总表均针对碎石。
+两组高清图使用相同的草地超分权重与周期扩边。结果仅覆盖这一份草地样本和当前权重。下方原有三组汇总表针对碎石。
 
 首次训练或重新训练时，请在项目根目录使用装好依赖的 Python 执行下列命令。前两条会更新草地权重，已有权重时可跳过。训练日志和快照位于 `experiments/training/grass/`，评估明细写入 `results/sr/grass/metrics.json`。训练使用 VGG16 缓存，配置见下文。
 
@@ -235,7 +243,7 @@ python tests/run_tests.py
 python tools/package_project.py
 ```
 
-本次在备齐碎石与草地共六份权重的环境中运行 **71 项**测试，**66 项通过、5 项跳过**。提供 A 的 `models/gravel/{zeros,circular}.pt` 后，5 项真实权重测试会运行。另有 2 项不依赖预训练权重的检查始终验证 A 的网络规模、checkpoint 加载与同种子复现。
+本次在备齐碎石与草地共六份权重的环境中运行 **75 项**测试，**70 项通过、5 项跳过**。另在[浏览器自测页](http://127.0.0.1:8501/static/browser_selftest.html)通过 46 项检查。提供 A 的 `models/gravel/{zeros,circular}.pt` 后，5 项真实权重测试会运行。另有 2 项不依赖预训练权重的检查始终验证 A 的网络规模、checkpoint 加载与同种子复现。
 
 以下命令会更新同名训练记录、权重、实验表、盲评目录或图，**请先备份或在项目副本上复现**：
 
@@ -280,14 +288,14 @@ python -m training.a_texturenet.train --material gravel --padding-mode circular 
 | 评估与接口 | [接缝指标](src/seam_metrics.py)、[评估脚本](experiments/evaluate.py)、[接口约定](docs/model_integration.md)、[服务端](src/server.py)、[前端](web/app.js) |
 | 训练证据与数值 | [完整日志和快照](experiments/training/)、[损失曲线](experiments/loss.png)、[样本](experiments/samples/)、[逐图表](experiments/metrics.csv)、[汇总](experiments/summary.json)、[配对曲线](experiments/paired.png) |
 | 验收与工具 | [自动化测试记录](experiments/tests.txt)、[浏览器自测记录](experiments/browser_tests.json)、[在线自测入口](http://127.0.0.1:8501/static/browser_selftest.html)、[工具说明](tools/README.md) |
-| 小组材料 | [实验报告](report/小组实验报告.docx)、[答辩演示](presentation/小组答辩.pptx)、[演示流程](docs/demo_script.md)、[答辩问答](docs/defense_qa.md) |
+| 小组材料（PR6） | [实验报告](report/小组实验报告-PR6.docx)、[答辩演示](presentation/小组答辩-PR6.pptx)、[演示流程](docs/demo_script.md)、[答辩问答](docs/defense_qa.md) |
 
-成员 C 原始独立报告与幻灯片保留在 `report/`、`presentation/` 供追溯，`tools/` 中对应生成器属于历史材料工具，不是应用运行依赖。原截图来自占位阶段；小组报告与交付包采用真实模型的整合版。
+早期[碎石报告](report/小组实验报告.docx)、[碎石答辩稿](presentation/小组答辩.pptx)和成员 C 原始独立报告与幻灯片保留在 `report/`、`presentation/` 供追溯，`tools/` 中对应生成器属于历史材料工具，不是应用运行依赖。原截图来自占位阶段；小组报告与交付包采用真实模型的整合版。
 
 ## 维护约定与仍需确认
 
 - 路径、默认种子/模式、材质与模式选项集中定义在 `src/config.py`；库代码和脚本都从仓库根目录按 `src.*`、`training.*`、`experiments.*` 导入，不依赖当前工作目录的偶然状态。
 - `src/a_model.py`、`training/README.md` 等历史命名可以保留，但默认整合版与成员 A 参考实现的边界见上表。两者网络、损失、训练步数与权重格式不同，不合并。
-- 代码许可证、三位成员的真实姓名/学号、是否将公开 CC0 参考图换成组内自拍、人工盲评结果、最新报告与答辩附件是否需要按整理后的源码重生成，仍需小组确认；这些未擅自补造或改动。
+- 代码许可证、三位成员的真实姓名与学号、组长联系方式和完成日期仍需小组确认。人工盲评尚未开展。
 
 方法参考 [Texture Networks, ICML 2016](https://proceedings.mlr.press/v48/ulyanov16.html) 与 [Texture Synthesis Using Convolutional Neural Networks, NeurIPS 2015](https://proceedings.neurips.cc/paper/2015/hash/a5e00132373a7031000fd987a3c9f87b-Abstract.html)。碎石数据来自 [scikit-image gravel](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.gravel)，原始来源 CC0Textures Gravel04，详见[来源与许可](data/reference/CREDITS.md)。未使用组内自拍照片。

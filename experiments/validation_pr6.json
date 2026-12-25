@@ -1,0 +1,70 @@
+{
+  "python": {
+    "command": "python tests/run_tests.py",
+    "total": 75,
+    "passed": 70,
+    "skipped": 5,
+    "failures": 0,
+    "errors": 0,
+    "missing_weights": [
+      "models/gravel/zeros.pt",
+      "models/gravel/circular.pt"
+    ]
+  },
+  "browser": {
+    "path": "/static/browser_selftest.html",
+    "passed": 46,
+    "failed": 0
+  },
+  "color_sample": {
+    "name": "带噪直路",
+    "path": "/expand?validate=1",
+    "size": [
+      160,
+      112
+    ],
+    "plan": {
+      "width": 320,
+      "height": 224,
+      "left": 80,
+      "top": 56
+    },
+    "preserved": true,
+    "strategy": "road",
+    "vector": [
+      3,
+      -1
+    ],
+    "band_width": 27.51,
+    "fit_iou": 1.0,
+    "held_out_pixels": 53760,
+    "held_out_rgb_mae": {
+      "tile": 35.8824,
+      "mirror": 32.9735,
+      "ai": 14.8848
+    }
+  },
+  "synthetic_grayscale": {
+    "command": "python -m experiments.evaluate_roads",
+    "source": "experiments/road_metrics.csv",
+    "evaluation": "held-out pixels only, road if gray >= 128",
+    "same_image_texture": {
+      "count": 32,
+      "mean_iou": 0.2806817,
+      "mean_extra_pixels": 5370.375,
+      "mean_missing_pixels": 24.28125
+    },
+    "same_image_structure": {
+      "count": 1,
+      "mean_iou": 1.0,
+      "mean_extra_pixels": 0,
+      "mean_missing_pixels": 0
+    },
+    "additional_structure_samples": {
+      "count": 32,
+      "mean_iou": 1.0,
+      "mean_extra_pixels": 0,
+      "mean_missing_pixels": 0
+    }
+  }
+}

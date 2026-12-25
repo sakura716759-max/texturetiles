@@ -169,7 +169,43 @@ def brick_pattern(y, x):
     return np.stack((value, value//2, value//3), axis=-1).astype(np.uint8)
 
 
+def noisy_road(band, seed=512):
+    rgb = np.where(band[..., None], [42, 51, 65], [169, 151, 87])
+    noise = np.random.default_rng(seed).integers(-18, 19, size=rgb.shape)
+    return (rgb + noise).astype(np.uint8)
+
+
 class StructureTests(unittest.TestCase):
+    def test_noisy_road_mask_and_palette(self):
+        y, x = np.indices((259, 307))
+        for dx, dy in ((1, 0), (0, 1), (3, 5), (1, -2), (3, -1), (4, 3), (1, 1)):
+            with self.subTest(dx=dx, dy=dy):
+                band = np.abs(dx*(y-134) - dy*(x-151)) <= 8*max(dx, abs(dy))
+                center, plan = split_center(noisy_road(band))
+                result, info = continue_structure(center, plan)
+                self.assertEqual(info["strategy"], "road")
+                self.assertEqual(info["fit_iou"], 1)
+                self.assertTrue(np.array_equal(result[:, :, 0] < 105, band))
+                self.assertTrue(np.isin(result.view("V3"), center.view("V3")).all())
+                self.assertTrue(np.array_equal(result[plan.top:plan.top+129, plan.left:plan.left+153], center))
+
+    def test_noisy_road_directional_expansion(self):
+        y, x = np.indices((117, 175))
+        a = noisy_road(np.abs(3*y + x - 268) <= 28)
+        for direction in ("all", "left", "right", "up", "down"):
+            plan = layout((175, 117), direction, 4)
+            result, info = continue_structure(a, plan)
+            self.assertEqual(info["vector"], [3, -1])
+            yy, xx = np.indices((plan.height, plan.width))
+            expected = np.abs(3*(yy-plan.top) + (xx-plan.left) - 268) <= 28
+            self.assertTrue(np.array_equal(result[:, :, 0] < 105, expected))
+
+    def test_noisy_curves_junctions_and_scattered_marks_rejected(self):
+        y, x = np.indices((128, 128)) - 64
+        for band in (np.abs(y-x**2/180+26) <= 8, (np.abs(y) < 9) | (np.abs(x) < 6),
+                     (np.abs(y) <= 7) & (np.abs(x) < 44), np.random.default_rng(9).random(x.shape) < .18):
+            self.assertIsNone(continue_structure(noisy_road(band), layout((128, 128), "all", 2)))
+
     def test_straight_bands_from_center_only(self):
         y, x = np.indices((256, 256)) - 128
         for dx, dy in ((2, 1), (2, -1), (1, 2), (1, -2), (0, 1), (1, 0), (1, 1), (4, 3)):
@@ -348,6 +384,25 @@ class ExpansionApiTests(unittest.TestCase):
                 self.assertTrue(np.array_equal(decode(response.read()), truth))
         self.assertEqual(a["scores"]["methods"]["ai"]["mae"], 0)
         self.assertGreater(b["scores"]["methods"]["ai"]["mae"], 0)
+
+    def test_noisy_road_uses_only_center_and_survives_reload(self):
+        y, x = np.indices((256, 256)) - 128
+        truth = noisy_road(np.abs(2*y - x) <= 16)
+        other = 255 - truth
+        other[64:192, 64:192] = truth[64:192, 64:192]
+        results = []
+        with patch("training.expand.learn", side_effect=AssertionError("unexpected training")):
+            for photo in (truth, other):
+                job = self.wait(self.req("?mode=structure&validate=1", encoded(photo)))
+                self.assertEqual(job["strategy"], "road")
+                self.assertEqual(job["vector"], [2, 1])
+                self.assertEqual(job["loss"], [])
+                restored = ExpansionJobs(Path(self.tmp.name)).status(job["id"])
+                self.assertEqual({"ok": True, **restored}, job)
+                with urllib.request.urlopen(self.base+"/"+job["id"]+"/map.png") as response:
+                    results.append(decode(response.read()))
+        self.assertTrue(np.array_equal(*results))
+        self.assertTrue(np.array_equal(results[0][..., 0] < 105, truth[..., 0] < 105))
 
     @patch("torch.cuda.is_available", return_value=False)
     @patch("training.expand.STEPS", 4)

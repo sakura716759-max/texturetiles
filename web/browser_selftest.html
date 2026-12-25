@@ -224,6 +224,21 @@
           q("#pixel").click();
           check("B-43", "切换保色后隐藏旧结果", q("#export").hidden && q("#validationReport").hidden &&
             q("#compareMaps").disabled);
+          q("#noisy").click();
+          const loaded = await waitFor(() => q("#filename").textContent.includes("带噪直路") && !q("#start").disabled, 5000);
+          check("B-44", "带噪直路示例加载并默认保色", loaded && q("#pixel").checked);
+          if (loaded) {
+            q("#start").click();
+            const done = await waitFor(() => !q("#validationReport").hidden && !q("#compareMaps").disabled, 15000);
+            check("B-45", "带噪路分别取色并区分已知区拟合与外围误差", done &&
+              q("#trainingNote").textContent.includes("已知区拟合度") && q("#lossPanel").hidden &&
+              Number(q("#scoreRows").rows[2].cells[1].textContent) > 0);
+            if (done) {
+              q("#compareMaps").click();
+              check("B-46", "带噪路对照中标明路宽与实际算法", q("#compareInfo").textContent.includes("带噪直路") &&
+                q('[data-method="ai"] h2').textContent === "结构延续");
+            }
+          }
         }
       }
       report.finished = new Date().toISOString();
