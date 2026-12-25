@@ -18,6 +18,12 @@
 - **获取日期**：2026-12-15
 - **说明**：这是**公开 CC0 参考图**，不是组员自行拍摄的照片。课程要求组内拍摄时，请按 `docs/photo_capture_checklist.md` 重新拍摄，并把新文件替换到本目录，同时保留原始照片、更新 `data_sources.csv` 和本文件。
 
+## 独立扩图测试素材
+
+本轮采用 ambientCG 的 [Grass 001](https://ambientcg.com/view?id=Grass001)、[Grass 005](https://ambientcg.com/view?id=Grass005)、[Gravel 001](https://ambientcg.com/view?id=Gravel001)、[Ground 037](https://ambientcg.com/view?id=Ground037)，均来自各自的 1K JPG 包，按 [CC0 1.0](https://docs.ambientcg.com/license/) 发布。取每份包内的 `*_1K-JPG_Color.jpg`，按原始像素截取中心 320 × 224。Gravel 001 原始尺寸为 1024 × 728，其他三份为 1024 × 1024。这里按独立材质计数，不假设它们都是实拍照片。
+
+裁剪结果位于 `web/holdout/*_truth.png`。同目录的 `index.json` 记录原始 RGB 像素的 SHA-256 和三组指标。可将四份原始包按素材编号命名（例如 `Grass001.zip`），运行 `python -m experiments.evaluate_holdout --archives 素材目录` 复现裁剪和训练。无需下载即可从仓库内裁剪好的样本复测。
+
 ## 人工退化测试图
 
 `tests/fixtures/gravel_blurred.jpg` 和 `tests/fixtures/gravel_shadowed.jpg` 由上述参考图人工退化得到，仅用于验证质量筛选规则，不参与训练：
