@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>扩图盲评 · TextureTiles</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/holdout.css">
+  <script src="/static/holdout.js" defer></script>
+</head>
+<body>
+<div class="page-shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="TextureTiles 首页">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+      <span class="brand-text"><span class="brand-overline">TextureTiles · 游戏地表纹理实验室</span>
+      <strong>可平铺游戏地表纹理生成系统</strong></span>
+    </a>
+    <span class="model-pill is-ready"><span class="pill-dot"></span>本地评分 · 无需联网</span>
+  </header>
+  <main>
+    <nav class="views" aria-label="工作区切换">
+      <a href="/" class="view-link">生成预览</a>
+      <a href="/?compare=1" class="view-link">贴图对照</a>
+      <a href="/expand" class="view-link">地图扩充</a>
+      <a href="/static/holdout.html" class="view-link" aria-current="page">扩图盲评</a>
+    </nav>
+    <section class="intro">
+      <div>
+        <span id="counter" aria-live="polite">载入独立样本…</span>
+        <h1 id="title">哪张地面延伸得更自然？</h1>
+        <p id="guide">每张图的中心完全相同。观察外围有无重复纹样、拼接痕迹或颜色跳变。两项均从 1 分到 5 分，越自然、接缝越难察觉，分数越高。</p>
+      </div>
+      <div class="actions">
+        <label><input id="outline" type="checkbox"> 标出已知中心</label>
+        <button id="inspect" class="button button-ghost" type="button" disabled>仅查看实验结果</button>
+      </div>
+    </section>
+    <form id="survey">
+      <section id="samples" aria-label="三张扩图"></section>
+      <p role="alert" id="message"></p>
+      <div class="controls">
+        <button class="button button-ghost" id="prev" type="button" disabled>上一组</button>
+        <progress id="progress" value="0" max="4" aria-label="已评分的组数"></progress>
+        <button class="button button-primary" id="next" disabled>下一组</button>
+        <button class="button button-primary" id="save" type="button" hidden>导出本轮评分 CSV</button>
+      </div>
+    </form>
+    <section id="reference" hidden>
+      <img alt="本组原始地面" width="320" height="224">
+      <div><h2>真实外围与实验设置</h2>
+        <p id="sampleName"></p>
+        <p>三种方法只使用中心 160 × 112 像素，再还原至 320 × 224。每组对比外围 53,760 个像素。AI 使用固定种子 2026。误差和差值越小越接近参考，重复率差以百分点计。</p>
+      </div>
+    </section>
+    <p class="fine" id="hint">每组方法顺序随机。完成四组后揭示方法并导出评分。数据只保留在当前页面，刷新会开始新一轮。</p>
+  </main>
+</div>
+</body>
+</html>
