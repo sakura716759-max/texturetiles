@@ -23,6 +23,10 @@
 
 地图扩充使用独立的自监督卷积网络，直接从输入图像训练。缓存位于 `results/expansions/models/`，和固定材质的生成器、超分权重分别保存。无需下载任何预训练权重即可使用扩图页。
 
+## 课程包的八份权重
+
+课程包保留六份贴图与超分权重，并按原训练配置重新生成了两份独立参考权重。核对值见 [PR9 记录](../experiments/validation_pr9.json)。这两份复现文件用于测试独立实现，历史训练记录仍对应原提交。运行 `python tools/package_project.py --course` 会先实际加载模型并推理。
+
 ## 成员 A 的独立参考实现
 
 - 文件：`gravel/zeros.pt`、`gravel/circular.pt`；按小组约定这两份权重也不随仓库提交。
