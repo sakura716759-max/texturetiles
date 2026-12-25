@@ -32,9 +32,15 @@
               <button type="button" data-task="expand" aria-pressed="true">常规扩充</button>
               <button type="button" data-task="validate" aria-pressed="false">自我验证</button>
             </div>
-            <div class="row">
-              <h2>地面样本</h2>
-              <span class="samples"><button type="button" id="grass">草地</button><button type="button" id="gravel">碎石</button><button type="button" id="road">道路</button><button type="button" id="noisy">带噪直路</button><button type="button" id="brick">砖墙</button></span>
+            <h2 id="sampleTitle">地面样本</h2>
+            <div class="samples" role="group" aria-labelledby="sampleTitle">
+              <button type="button" id="grass">草地</button>
+              <button type="button" id="gravel">碎石</button>
+              <button type="button" id="brick">砖墙</button>
+              <button type="button" id="road">道路</button>
+              <button type="button" id="noisy">带噪直路</button>
+              <button type="button" id="curve">弯道</button>
+              <button type="button" id="junction">丁字路口</button>
             </div>
             <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
             <button type="button" id="upload">
