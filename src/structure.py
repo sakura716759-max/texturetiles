@@ -5,6 +5,8 @@ unstructured material can go through the ordinary learned texture pipeline.
 """
 import numpy as np
 
+from .road import continue_road
+
 
 def _sample_error(image, dx, dy, *, dense=False):
     """Mean absolute difference on a regular sample of the overlapping area."""
@@ -96,10 +98,14 @@ def continue_structure(source, plan):
         result = source[(y % py)[:, None], x % px]
         method = dict(strategy="periodic", period=[px, py])
     else:
-        direction = _direction(source, tolerance)
-        if not direction:
-            return None
-        result = _extend_lines(source, plan.width, plan.height, plan.left, plan.top, *direction)
-        method = dict(strategy="linear", vector=list(direction))
+        road = continue_road(source, sample, plan)
+        if road:
+            result, method = road
+        else:
+            direction = _direction(source, tolerance)
+            if not direction:
+                return None
+            result = _extend_lines(source, plan.width, plan.height, plan.left, plan.top, *direction)
+            method = dict(strategy="linear", vector=list(direction))
     result[plan.top:plan.top+h, plan.left:plan.left+w] = source
     return result, method
