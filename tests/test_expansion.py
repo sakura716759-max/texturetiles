@@ -1,0 +1,162 @@
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import threading
+import time
+import unittest
+from unittest.mock import patch
+import urllib.error
+import urllib.request
+
+import numpy as np
+from PIL import Image
+import torch
+
+from src import config, server
+from src.expansion import decode, expand, layout
+from src.expansion_jobs import ExpansionJobs
+from training.expand import fit
+
+
+def encoded(array, fmt="PNG"):
+    out = io.BytesIO()
+    Image.fromarray(array).save(out, format=fmt)
+    return out.getvalue()
+
+
+def sample():
+    return decode(config.MATERIALS["grass"]["reference"].read_bytes())[23:94, 103:198].copy()
+
+
+class ExpansionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(min(torch.get_num_threads(), 4))
+        cls.photo = sample()
+        cls.net, cls.history = fit(cls.photo, "cpu", lambda _: None, steps=12)
+
+    def test_rectangular_odd_extents(self):
+        self.assertEqual(self.history[-1][0], 12)
+        self.assertTrue(np.isfinite(self.history).all())
+        h, w = self.photo.shape[:2]
+        for s in (2, 4):
+            x, y = (s-1)*w, (s-1)*h
+            cases = dict(left=(x, 0, s*w, h), right=(0, 0, s*w, h), up=(0, y, w, s*h),
+                         down=(0, 0, w, s*h), all=(x//2, y//2, s*w, s*h))
+            for d, (left, top, width, height) in cases.items():
+                with self.subTest(direction=d, scale=s):
+                    p = layout((w, h), d, s)
+                    self.assertEqual((p.left,p.top,p.width,p.height), (left,top,width,height))
+                    result = expand(self.photo, p, self.net, 2026)
+                    self.assertEqual(result.shape, (height, width, 3))
+                    self.assertTrue(np.array_equal(result[top:top+h, left:left+w], self.photo))
+                    self.assertTrue(np.all(result.max(axis=2) > 0))
+
+    def test_reproducible_and_not_tiled(self):
+        p = layout((95,71), "right", 2)
+        first = expand(self.photo, p, self.net, 17)
+        self.assertTrue(np.array_equal(first, expand(self.photo, p, self.net, 17)))
+        self.assertFalse(np.array_equal(first, expand(self.photo, p, self.net, 18)))
+        self.assertFalse(np.array_equal(first[:, 95:], self.photo))
+
+    def test_color_and_invalid_samples(self):
+        for fmt in ("PNG", "WEBP", "JPEG"):
+            self.assertEqual(decode(encoded(self.photo, fmt)).shape, self.photo.shape)
+        for raw in (b"", b"bad", encoded(self.photo[:30]), encoded(np.zeros((70, 70, 4), np.uint8))):
+            with self.assertRaises(ValueError):
+                decode(raw)
+        for d, s, size in (("any", 2, (128,128)), ("all", 1, (128,128)), ("all", 4, (1024,1024)),
+                           ("up", 4, (64,2048)), ("left", True, (64,64))):
+            with self.assertRaises(ValueError):
+                layout(size, d, s)
+
+    def test_grayscale_stays_neutral(self):
+        grey = self.photo.copy()
+        grey[:] = grey[..., :1]
+        result = expand(grey, layout((95, 71), "left", 2), self.net, 42)
+        self.assertTrue(np.array_equal(result, np.broadcast_to(result[..., :1], result.shape)))
+
+    def test_bundled_example(self):
+        root = config.DATA_DIR / "expansion_demo"
+        record = json.loads((root / "status.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["loss"][-1][0], record["steps"])
+        original = decode((root / "original.png").read_bytes())
+        result = decode((root / "map.png").read_bytes())
+        self.assertTrue(np.array_equal(original, result[128:384,192:576]))
+        self.assertTrue(np.array_equal(original, decode(config.MATERIALS["grass"]["reference"].read_bytes())[128:384,64:448]))
+
+
+class ExpansionApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.server = server.create_server("127.0.0.1", 0)
+        self.server.expansions = ExpansionJobs(Path(self.tmp.name), demo=True)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}/api/expand"
+        self.raw = encoded(sample())
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def req(self, path, data=None):
+        req = urllib.request.Request(self.base + path, data=data, headers={"Content-Type":"application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=15) as response:
+            return json.load(response)
+
+    def wait(self, job):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            status = self.req("/" + job["id"])
+            if "seconds" in status:
+                return status
+            time.sleep(.05)
+        self.fail("扩图任务超时")
+
+    @patch("torch.cuda.is_available", return_value=False)
+    @patch("training.expand.STEPS", 8)
+    def test_train_cache_and_export(self, _):
+        first = self.wait(self.req("?direction=up&seed=12&scale=2", self.raw))
+        self.assertEqual(first["stage"], "done")
+        self.assertEqual(first["loss"][-1][0], 8)
+        self.assertFalse(first["cached"])
+        self.assertTrue(first["preserved"])
+        second = self.wait(self.req("?direction=left&seed=123&scale=4", self.raw))
+        self.assertTrue(second["cached"])
+        self.assertEqual(second["model"], first["model"])
+        self.assertNotEqual(first["id"], second["id"])
+        with urllib.request.urlopen(self.base + "/" + second["id"] + "/export", timeout=10) as resp:
+            self.assertIn('ground_left_4x_123.png', resp.headers["Content-Disposition"])
+            result = decode(resp.read())
+            self.assertEqual(result.shape, (71,380,3))
+            self.assertTrue(np.array_equal(result[:, -95:], sample()))
+        self.assertEqual(self.req("/" + first["id"]), first)
+
+    def test_bad_inputs_and_paths(self):
+        for path, data in (("?seed=-1", self.raw), ("?scale=8", self.raw), ("", b"not a file"),
+                           ("/demo/status.json", None), ("/models", None), ("/demo/../original.png", None)):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.req(path, data)
+            self.assertIn(e.exception.code, (400, 404))
+            e.exception.close()
+
+    def test_busy_and_cancel(self):
+        started, resume = threading.Event(), threading.Event()
+
+        def blocked(*args):
+            started.set()
+            resume.wait(10)
+            args[-1]([[1, .5]])
+
+        with patch("training.expand.learn", blocked):
+            job = self.req("", self.raw)
+            try:
+                self.assertTrue(started.wait(10))
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    self.req("", self.raw)
+                self.assertEqual(e.exception.code, 409)
+                e.exception.close()
+                self.req("/" + job["id"] + "/cancel", b"")
+            finally:
+                resume.set()
+            self.assertEqual(self.wait(job)["stage"], "cancelled")

@@ -1,0 +1,73 @@
+{
+  "input": "data/reference/grass_reference.png",
+  "output": "data/processed/grass_128.png",
+  "input_size": [
+    512,
+    512
+  ],
+  "crop_size": [
+    512,
+    512
+  ],
+  "output_size": [
+    128,
+    128
+  ],
+  "color_mode": "RGB",
+  "resampling": "LANCZOS",
+  "source_sha256": "5ac522c379b838f2cd83469f60583a8e2c694ef58bd34ed180e6032c3c31006a",
+  "output_sha256": "9831a552fdf12d851f37e8833671b6c085740b80736c7e59ed1ba3115beff6b0",
+  "metrics_before": {
+    "width": 512,
+    "height": 512,
+    "brightness": 97.492,
+    "contrast": 22.168,
+    "sharpness": 1268.645,
+    "shadow_index": 0.0096,
+    "clipped_ratio": 0.0
+  },
+  "quality": {
+    "passed": true,
+    "failed": [],
+    "checks": {
+      "resolution": {
+        "passed": true,
+        "rule": "短边 >= 512 px",
+        "value": "512x512"
+      },
+      "brightness": {
+        "passed": true,
+        "rule": "30.0 <= 均值 <= 225.0",
+        "value": 97.492
+      },
+      "contrast": {
+        "passed": true,
+        "rule": "标准差 >= 22.0",
+        "value": 22.168
+      },
+      "sharpness": {
+        "passed": true,
+        "rule": "拉普拉斯方差 >= 60.0",
+        "value": 1268.645
+      },
+      "shadow": {
+        "passed": true,
+        "rule": "四象限亮度差 / 均值 <= 0.35",
+        "value": 0.0096
+      },
+      "exposure": {
+        "passed": true,
+        "rule": "过曝或欠曝像素比例 <= 0.05",
+        "value": 0.0
+      }
+    }
+  },
+  "operation": "center square crop -> resize -> PNG (no color filter)",
+  "source": "https://ambientcg.com/view?id=Grass004",
+  "source_crop_xyxy": [
+    512,
+    0,
+    1024,
+    512
+  ]
+}

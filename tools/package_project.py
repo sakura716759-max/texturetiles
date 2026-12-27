@@ -1,7 +1,8 @@
 """从项目根目录运行 python tools/package_project.py，打包当前可交付项目。
 
-本地需有默认整合版两份权重；打包只写仓库根目录的忽略文件，不上传 Release。
+本地需有默认整合版两份权重。--expand 另存包含草地和碎石高清权重的地图扩充版。打包只写本地文件，不上传 Release。
 """
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,6 +14,8 @@ INCLUDE = (
     "src/*.py", "web/*", "training/*.py", "tests/*.py", "tests/fixtures/*.jpg",
     "data/*.md", "data/*.json", "data/*.csv", "data/reference/*.md",
     "data/reference/gravel_reference.jpg", "data/processed/gravel_128.png",
+    "data/reference/grass_reference.png", "data/processed/grass_128.png",
+    "data/expansion_demo/original.png", "data/expansion_demo/map.png", "data/expansion_demo/status.json",
     "docs/*.md", "models/README.md", "models/gravel_zeros.pt", "models/gravel_circular.pt",
     "experiments/*.py", "experiments/*.json", "experiments/*.csv", "experiments/*.png",
     "experiments/tests.txt", "experiments/training/*", "experiments/samples/*.png",
@@ -25,18 +28,34 @@ INCLUDE = (
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--hd", action="store_true", help="包含 4 倍超分辨率权重，另存高清演示包")
+    parser.add_argument("--grass", action="store_true", help="另存包含碎石和草地两种材质的演示包")
+    parser.add_argument("--expand", action="store_true", help="另存地图扩充版，包含草地和碎石高清权重")
+    args = parser.parse_args()
+    if args.expand:
+        args.grass = args.hd = True
     summary = json.loads((ROOT / "experiments/summary.json").read_text(encoding="utf-8"))
     for mode, expected in summary["hashes"].items():
         path = ROOT / "models" / f"gravel_{mode}.pt"
         if sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"{mode} 权重与评估记录不符")
     files = set()
-    for pattern in INCLUDE:
+    patterns = INCLUDE + (("models/gravel_sr4.pt",) if args.hd else ())
+    if args.grass:
+        patterns += ("models/grass_zeros.pt", "models/grass_circular.pt", "experiments/training/grass/*")
+        if args.hd:
+            patterns += ("models/grass_sr4.pt",)
+    for pattern in patterns:
         found = [f for f in ROOT.glob(pattern) if f.is_file() and not f.name.startswith(".")]
         if not found:
             raise FileNotFoundError(pattern)
         files.update(found)
-    dest = ROOT / "TextureTiles-提交包.zip"
+    dest = ROOT / ("TextureTiles-高清演示包.zip" if args.hd else "TextureTiles-提交包.zip")
+    if args.grass:
+        dest = ROOT / ("TextureTiles-草地与碎石高清版.zip" if args.hd else "TextureTiles-草地与碎石原版.zip")
+    if args.expand:
+        dest = ROOT / "TextureTiles-地图扩充版.zip"
     with ZipFile(dest, "w", ZIP_DEFLATED) as archive:
         for f in sorted(files):
             archive.write(f, Path("TextureTiles") / f.relative_to(ROOT))

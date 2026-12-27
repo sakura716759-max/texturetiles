@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>地图扩充 · TextureTiles</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/expand.css">
+</head>
+<body>
+<div class="page-shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="TextureTiles 首页">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+      <span class="brand-text"><span class="brand-overline">TextureTiles · 游戏地表纹理实验室</span>
+      <strong>可平铺游戏地表纹理生成系统</strong></span>
+    </a>
+    <span class="model-pill is-ready"><span class="pill-dot"></span>本机训练 · 图片保存在本地</span>
+  </header>
+  <main>
+    <nav class="views" aria-label="工作区切换">
+      <a href="/" class="view-link">生成预览</a>
+      <a href="/?compare=1" class="view-link">贴图对照</a>
+      <a href="/expand" class="view-link" aria-current="page">地图扩充</a>
+    </nav>
+    <div class="lab" id="lab">
+      <aside class="tools">
+        <form id="settings" class="sheet">
+          <fieldset id="inputs" disabled>
+            <div class="row">
+              <h2>地面样本</h2>
+              <span class="samples">示例 <button type="button" id="grass">草地</button><button type="button" id="gravel">碎石</button></span>
+            </div>
+            <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <button type="button" id="upload">
+              <img id="thumb" alt="" width="62" height="62" hidden>
+              <span><b>上传地面图片</b><small id="filename">或将截图拖到这里</small></span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+            </button>
+            <p class="help">可拖放 PNG、JPG、WebP，最大 12 MB。建议截取光照均匀、没有道具的地面。</p>
+            <h3 id="dirTitle">扩充方向</h3>
+            <div class="options directions" role="group" aria-labelledby="dirTitle">
+              <button type="button" data-direction="all" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg>四周</button>
+              <button type="button" data-direction="up" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>上</button>
+              <button type="button" data-direction="down" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>下</button>
+              <button type="button" data-direction="left" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>左</button>
+              <button type="button" data-direction="right" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>右</button>
+            </div>
+            <div class="pair">
+              <div><h3 id="scaleTitle">边长倍数</h3>
+                <div class="options" role="group" aria-labelledby="scaleTitle">
+                  <button type="button" data-scale="2" aria-pressed="true">2×</button>
+                  <button type="button" data-scale="4" aria-pressed="false">4×</button>
+                </div>
+              </div>
+              <div><h3><label for="seed">随机种子</label></h3>
+                <div class="seed"><input type="number" id="seed" min="0" max="4294967295" step="1" required value="2026">
+                  <button type="button" id="shuffle" aria-label="更换随机种子" title="更换随机种子">
+                    <svg viewBox="0 0 24 24"><path d="M4 6h2c5 0 7 12 12 12h3m-4 4 4-4-4-4M4 18h2c2 0 3-2 4-3m4-6c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="row dimensions"><span>输出尺寸</span><b id="dimensions"></b></div>
+          </fieldset>
+          <p id="error" role="alert" hidden></p>
+          <button type="submit" id="start" class="button button-primary" disabled>开始训练并扩图</button>
+          <button type="button" id="cancel" class="button button-export" hidden>取消任务</button>
+        </form>
+        <section class="sheet telemetry">
+          <div class="row"><h2>训练记录</h2><span id="device"></span></div>
+          <div class="row status"><span id="stage" role="status">等待图片</span><span id="percent"></span></div>
+          <progress id="progress" value="0" max="1" aria-label="总体进度"></progress>
+          <div id="lossPanel" hidden>
+            <div class="row"><span id="step"></span><b id="loss"></b></div>
+            <svg viewBox="0 0 300 55" id="chart" role="img" aria-label="实际训练损失曲线，横轴为训练步数" preserveAspectRatio="none">
+              <path d="M0 4h300M0 27h300M0 51h300" stroke-dasharray="3 4"></path>
+              <polyline id="trace" stroke-width="1.5" vector-effect="non-scaling-stroke"></polyline>
+            </svg>
+          </div>
+          <p class="help" id="trainingNote">首次扩图会训练 500 步。相同图片可以直接复用权重。</p>
+        </section>
+      </aside>
+      <section class="sheet preview">
+        <div class="row preview-bar">
+          <div class="heading"><h2>扩充预览</h2><span id="tag">准备中</span></div>
+          <div class="row preview-actions">
+            <div id="modes" class="options" role="group" aria-label="预览方式">
+              <button type="button" data-view="original">仅原图</button>
+              <button type="button" data-view="outline" aria-pressed="true">标出原图</button>
+              <button type="button" data-view="full">完成图</button>
+            </div>
+            <button type="button" id="compareMaps" class="button button-primary" aria-controls="mapComparison" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+              三组对照
+            </button>
+          </div>
+        </div>
+        <div id="board">
+          <div id="world">
+            <img id="result" alt="AI 扩充后的地面地图" hidden>
+            <div id="original"><img id="source" alt="扩充前的地面样本"><span>原图</span></div>
+          </div>
+        </div>
+        <div class="row export-row">
+          <div><strong id="summary"></strong><p id="details" class="help"></p></div>
+          <a class="button button-export" id="export" download hidden>
+            <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 PNG
+          </a>
+        </div>
+      </section>
+    </div>
+    <section id="mapComparison" aria-labelledby="compareTitle" hidden>
+      <header class="row compare-header">
+        <div>
+          <h1 id="compareTitle" tabindex="-1">地图扩充 · 三组对照</h1>
+          <p id="compareInfo"></p>
+        </div>
+        <div class="row">
+          <button type="button" class="button button-export" id="backToMap">← 返回扩充预览</button>
+          <button type="button" class="button button-primary" id="saveComparison">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出对照图
+          </button>
+        </div>
+      </header>
+      <div class="row inspect">
+        <div class="options" role="group" aria-label="地图对照视图">
+          <button type="button" data-inspect="map" aria-pressed="true">完整地图</button>
+          <button type="button" data-inspect="seam" aria-pressed="false">接缝特写</button>
+        </div>
+        <label id="outlineControl"><input type="checkbox" id="compareOutline" checked> 标出原图</label>
+        <div class="row" id="edgeControls" hidden>
+          <label>接缝<select id="compareEdge"></select></label>
+          <label>取景位置<input id="edgePosition" type="range" min="0" max="100" value="50"></label>
+          <output id="cropSize" for="edgePosition compareEdge"></output>
+        </div>
+      </div>
+      <div id="mapGroups"></div>
+      <p class="footnote" id="compareNote"></p>
+      <p id="saveError" role="alert" hidden></p>
+    </section>
+    <template id="mapGroup">
+      <article class="sheet group">
+        <header class="row">
+          <div class="heading"><span class="letter"></span><h2></h2></div>
+          <button class="saveGroup" type="button" title="导出无标记的完整地图">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>PNG
+          </button>
+        </header>
+        <p class="help"></p>
+        <div class="map-frame"><canvas role="img"></canvas></div>
+        <dl>
+          <div><dt>跨缝色差</dt><dd></dd></div>
+          <div><dt>原图内部色差</dt><dd></dd></div>
+          <div><dt>接缝偏差</dt><dd></dd></div>
+        </dl>
+      </article>
+    </template>
+    <p class="footnote">扩充模型从单张图学习纹理，用原图边缘引导新区域。适合草地、碎石、沙土等连续地面，暂不推断道路走向和房间布局。草地示例取自 ambientCG Grass 004（CC0）。</p>
+  </main>
+</div>
+<script src="/static/expand_compare.js"></script>
+<script src="/static/expand.js"></script>
+</body>
+</html>

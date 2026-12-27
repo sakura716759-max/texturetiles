@@ -7,7 +7,7 @@ image = generate_texture("gravel", 2026, "circular")
 image.save("sample.png")
 ```
 
-材质固定为 gravel，种子取 0 至 4294967295 的整数，mode 取 zeros 或 circular。两种推理均在 CPU 上通过独立随机数生成器采样，不改变其他请求的噪声。输出 PIL RGB，128 × 128。
+材质可选 `gravel` 或 `grass`，种子取 0 至 4294967295 的整数，mode 取 zeros 或 circular。两种推理均在 CPU 上通过独立随机数生成器采样，不改变其他请求的噪声。默认输出 PIL RGB，128 × 128。网页接口 `/api/generate` 和 `/api/export` 支持 `size=512`，需要对应材质的超分权重。贴图三组对照使用 128 × 128。
 
 `src/a_model.py` 是合并前遗留的文件名，当前是默认的 B 整合版入口；默认权重 `models/gravel_{zeros,circular}.pt` 使用 `torch.load(..., weights_only=True)`。加载时由 `src.a_model.validate_models` 核验权重版本/填充标记、参考图 SHA-256、训练参数和网络形状。`src.inference.generate_texture` 包装模型并提供进程内缓存。缺依赖、缺权重或权重不匹配时，只允许界面联调使用明确标注的占位图；启动器 `启动演示.cmd` 会先校验并阻止无权重启动。`experiments.evaluate` 直接调用真实模型，禁止占位。
 

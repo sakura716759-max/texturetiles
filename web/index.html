@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>可平铺游戏地表纹理生成系统 · TextureTiles</title>
-  <meta name="description" content="从一张真实地表照片生成可平铺的 128×128 游戏地表纹理，支持换种子、3×3 平铺预览与 PNG 导出。">
+  <meta name="description" content="生成可平铺的碎石和草地纹理，支持 128×128 原版、512×512 高清增强、平铺检查与 PNG 导出。">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
@@ -33,6 +33,12 @@
       <nav class="views" aria-label="工作区切换">
         <button id="previewTab" type="button" aria-pressed="true">生成预览</button>
         <button id="compareTab" type="button" aria-pressed="false" disabled>三组对照</button>
+        <a href="/expand" class="view-link">地图扩充</a>
+        <div class="quality" id="quality" role="group" aria-label="输出规格" hidden>
+          <span>输出规格</span>
+          <button type="button" data-size="128" aria-pressed="true">原版 128</button>
+          <button type="button" data-size="512" aria-pressed="false">高清 512</button>
+        </div>
       </nav>
 
       <section class="control-card" aria-label="生成控制">
@@ -55,7 +61,7 @@
                 换一个
               </button>
             </div>
-            <p class="field-note" id="seedHint">种子改变噪声，石头位置会变；材质和风格仍由模型决定。</p>
+            <p class="field-note" id="seedHint">更换种子会改变纹理的排列，保留所选材质的风格。</p>
           </div>
 
           <div class="field field-mode">
@@ -105,9 +111,9 @@
           <header class="panel-head">
             <div>
               <span class="panel-index">01</span>
-              <h2>参考照片</h2>
+              <h2>参考纹理</h2>
             </div>
-            <span class="panel-badge badge-paper">真实照片</span>
+            <span class="panel-badge badge-paper">训练参考</span>
           </header>
           <figure class="image-frame reference-frame">
             <img id="referenceImage" alt="灰色碎石参考照片" width="512" height="512">
@@ -162,7 +168,7 @@
             <p class="kicker">SEAM INSPECTOR / 接缝检查</p>
             <h2>接缝居中检查</h2>
             <p>
-              横向和纵向各循环平移 64 像素，观察中央十字处是否有突变。检查视图不影响导出的 PNG。
+              横向和纵向各循环平移半张图，观察中央十字处是否有突变。检查视图不影响导出的 PNG。
             </p>
           </div>
           <label class="switch-row" for="seamToggle">
@@ -193,7 +199,7 @@
           <ul>
             <li><strong>铺满画面：</strong>画面里只有目标材质，没有手、边缘、道具或明显透视。</li>
             <li><strong>光照均匀：</strong>阴天或散射光下俯拍，避开强阴影、反光和局部亮斑。</li>
-            <li><strong>清晰、够大：</strong>短边建议不少于 512 像素；不抖动、不虚焦，石子边缘能看清。</li>
+            <li><strong>清晰、够大：</strong>短边建议不少于 512 像素，能看清石子或草叶的边缘。</li>
           </ul>
           <p class="note-foot">预处理只做中心裁剪、缩放到 128 × 128 和格式转换，不用美颜滤镜改变纹理统计。</p>
         </article>
@@ -202,7 +208,7 @@
           <h2>这三块画面分别看什么？</h2>
           <ul>
             <li><strong>参考照片：</strong>确认材质来源、光照与颗粒尺度，是训练目标的“样子”。</li>
-            <li><strong>单张贴图：</strong>判断颗粒、明暗、颜色是否像参考；这是模型的直接输出。</li>
+            <li><strong>单张贴图：</strong>原版显示生成器的直接输出。高清版用对应材质的超分辨率模型补充边缘和表面细节。</li>
             <li><strong>3 × 3 平铺：</strong>判断重复铺设后会不会出现明显直线、亮度跳变或突然的重复节奏。</li>
           </ul>
           <p class="note-foot">单图看着好，不代表平铺没问题；平铺图才是游戏地图里的真实使用方式。</p>
@@ -214,8 +220,8 @@
             正在读取参考图来源…
           </p>
           <dl class="source-list">
-            <div><dt>当前材质</dt><dd>灰色碎石（Gravel）</dd></div>
-            <div><dt>输出规格</dt><dd>128 × 128 · RGB · PNG</dd></div>
+            <div><dt>当前材质</dt><dd id="materialName">灰色碎石（Grey gravel）</dd></div>
+            <div><dt>输出规格</dt><dd id="outputSpec">128 × 128 · RGB · PNG</dd></div>
             <div><dt>模型接口</dt><dd>generate_texture(material, seed, mode)</dd></div>
           </dl>
         </article>
@@ -223,7 +229,7 @@
     </main>
 
     <footer class="footer">
-      <span>TextureTiles · 灰色碎石</span><span>PyTorch 多尺度卷积生成器 · VGG16 纹理损失</span>
+      <span>TextureTiles · 地表纹理</span><span>PyTorch 多尺度卷积生成器 · VGG16 纹理损失</span>
     </footer>
   </div>
 

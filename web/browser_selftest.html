@@ -31,9 +31,12 @@
       const frame = document.getElementById("app");
       await new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
       const doc = () => frame.contentDocument;
-      const win = () => frame.contentWindow;
-      await waitFor(() => doc().querySelector("#singleImage")?.naturalWidth === 128);
-      check("B-01", "页面加载并自动生成", doc().querySelector("#singleImage")?.naturalWidth === 128,
+      const loaded = size => doc().querySelector("#singleImage")?.naturalWidth === size &&
+        doc().querySelector("#tileImage")?.naturalWidth === size * 3 &&
+        !doc().querySelector("#generateButton").disabled;
+      await waitFor(() => loaded(128) || loaded(512));
+      const hd = !doc().querySelector("#quality").hidden;
+      check("B-01", "页面加载并自动生成", loaded(hd ? 512 : 128),
         doc().querySelector("#singleCaption")?.textContent);
       check("B-02", "参考照片可见", doc().querySelector("#referenceImage")?.naturalWidth === 512,
         doc().querySelector("#referenceCaption")?.textContent);
@@ -71,11 +74,93 @@
       const exportLink = doc().querySelector("#exportLink");
       const exportReady = exportLink.getAttribute("href").includes("seed=42") && exportLink.getAttribute("href").includes("mode=zeros") && exportLink.hasAttribute("download");
       check("B-09", "导出链接带当前材质/种子/模式", exportReady, exportLink.getAttribute("href"));
-      check("B-10", "图片元数据为 128×128 RGB", doc().querySelector("#singleMeta")?.textContent.includes("128 × 128"),
+      check("B-10", "图片元数据与输出规格一致", doc().querySelector("#singleMeta")?.textContent.startsWith(hd ? "512 × 512 · RGB" : "128 × 128 · RGB"),
         doc().querySelector("#singleMeta")?.textContent);
-      const plannedDisabled = [...doc().querySelectorAll("#materialSelect option")].filter((option) => option.disabled).map((option) => option.textContent);
-      check("B-11", "第二版材质保持禁用，不会误选", plannedDisabled.length === 2 && plannedDisabled.every((text) => text.includes("第二版规划")),
-        plannedDisabled.join(" / "));
+      const select = doc().querySelector("#materialSelect");
+      check("B-11", "沙土仍处于规划阶段", select.querySelector('[value="sand"]').disabled);
+      if (hd) {
+        const hasSize = size => exportLink.getAttribute("href").includes("size=" + size);
+        doc().querySelector('[data-size="128"]').click();
+        check("B-12", "切换原版并导出原版", await waitFor(() => loaded(128) && hasSize(128)));
+        doc().querySelector('[data-size="512"]').click();
+        check("B-13", "切换高清并导出高清", await waitFor(() => loaded(512) && hasSize(512)));
+        doc().querySelector("#compareTab").click();
+        check("B-14", "对照组统一使用原版", await waitFor(() => !doc().querySelector("#compare").hidden &&
+          doc().querySelectorAll("#comparisonGrid article").length === 3 && hasSize(128)));
+        doc().querySelector("#previewTab").click();
+        check("B-15", "返回预览恢复高清", await waitFor(() => loaded(512) && hasSize(512)));
+      }
+      if (!select.querySelector('[value="grass"]').disabled) {
+        function choose(id) {
+          select.value = id;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        choose("grass");
+        check("B-16", "草地参考图、模型与导出同步切换", await waitFor(() =>
+          doc().querySelector("#referenceImage").src.includes("grass_reference.png") &&
+          doc().querySelector("#referenceCredit").textContent.includes("Grass 004") &&
+          doc().querySelector("#singleImage").src.includes("texture_grass_zeros_seed42") &&
+          exportLink.href.includes("material=grass") && loaded(doc().querySelector("#quality").hidden ? 128 : 512)));
+        doc().querySelector("#compareTab").click();
+        check("B-17", "草地三组对照", await waitFor(() => !doc().querySelector("#compare").hidden &&
+          [...doc().querySelectorAll("#comparisonGrid img")].filter(img => img.src.includes("grass") && img.naturalWidth === 384).length === 3));
+        choose("gravel");
+        check("B-18", "切回碎石对照", await waitFor(() => exportLink.href.includes("material=gravel") &&
+          [...doc().querySelectorAll("#comparisonGrid img")].filter(img => img.src.includes("gravel") && img.naturalWidth === 384).length === 3));
+      }
+      frame.src = "/expand?compare=1";
+      const expanded = await waitFor(() => doc().querySelectorAll("#mapGroups .group").length === 3);
+      check("B-19", "扩图对照链接打开三组地图", expanded && !doc().querySelector("#mapComparison").hidden);
+      if (expanded) {
+        const maps = () => [...doc().querySelectorAll("#mapGroups canvas")];
+        const scores = method => [...doc().querySelectorAll('[data-method="' + method + '"] dd')].map(cell => Number(cell.textContent));
+        const [a,b,c] = ["tile", "mirror", "ai"].map(scores);
+        check("B-20", "三组使用同一原图尺度与相同内部色差", maps().every(m => m.width/m.height === 1.5)
+          && a[1] === b[1] && b[1] === c[1] && c[1] > 0);
+        check("B-21", "镜像边缘像素重复，偏差为 1", b[0] === 0 && b[2] === 1 && a[0] > 0 && c[0] > 0);
+        const render = () => maps().map(m => m.toDataURL());
+        const marked = render();
+        doc().querySelector("#compareOutline").click();
+        check("B-22", "原图框同步切换", render().every((v,i) => v !== marked[i]));
+        doc().querySelector('[data-inspect="seam"]').click();
+        const side = doc().querySelector("#compareEdge");
+        const right = render();
+        side.value = "up";
+        side.dispatchEvent(new Event("change"));
+        const top = render();
+        check("B-23", "特写支持四个方向并同步切换", side.options.length === 4 && maps().every(m => m.width === m.height)
+          && top.every((v,i) => v !== right[i]));
+        const position = doc().querySelector("#edgePosition");
+        position.value = 100;
+        position.dispatchEvent(new Event("input"));
+        check("B-24", "特写位置同步移动", render().every((v,i) => v !== top[i]));
+        doc().querySelector("#backToMap").click();
+        check("B-25", "返回后保留原任务和导出", !doc().querySelector("#lab").hidden &&
+          doc().querySelector("#export").href.endsWith("/demo/export") && !maps().length);
+        doc().querySelector('[data-direction="right"]').click();
+        check("B-26", "改动方向后禁用旧任务对照", doc().querySelector("#compareMaps").disabled);
+        doc().querySelector('[data-direction="all"]').click();
+        doc().querySelector("#compareMaps").click();
+        check("B-27", "切回原参数重新打开相同任务", maps().length === 3 && scores("ai")[0] === c[0]);
+        // Inspect real PNG blobs without writing test files to the downloads folder.
+        const pngs = [];
+        function capture(event) {
+          if (!event.target.matches("a[download]")) return;
+          event.preventDefault();
+          const img = new Image();
+          img.src = event.target.href;
+          pngs.push(img);
+        }
+        doc().addEventListener("click", capture);
+        doc().querySelector("#saveComparison").click();
+        check("B-28", "整张对照图可编码为横版 PNG", await waitFor(() => pngs[0]?.naturalWidth === 2320 &&
+          pngs[0]?.naturalHeight === 790, 5000));
+        doc().querySelector('[data-inspect="seam"]').click();
+        for (const button of doc().querySelectorAll(".saveGroup")) button.click();
+        check("B-29", "在特写中导出三份独立 PNG 仍保留完整尺寸", await waitFor(() =>
+          pngs.length === 4 && pngs.slice(1).every(img => img.naturalWidth === 768 && img.naturalHeight === 512), 5000));
+        doc().removeEventListener("click", capture);
+      }
       report.finished = new Date().toISOString();
       report.ok = report.cases.every((item) => item.passed);
       result.textContent = "SELFTEST_RESULT " + JSON.stringify(report, null, 2);

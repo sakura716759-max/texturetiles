@@ -29,7 +29,9 @@ python app.py --no-open --port 8501
 
 `src/config.py` 中的共享默认值：`SERVER_HOST=127.0.0.1`、`SERVER_PORT=8501`、`DEFAULT_MATERIAL=gravel`、`DEFAULT_SEED=2026`、`DEFAULT_MODE=circular`。接口返回的 `defaults` 与服务端解析缺省请求参数都读取这里，避免命令行和网页不一致。
 
-网页查询参数：`seed`（0–4294967295 的整数）、`mode`（`circular`/`zeros`）、`material`（当前仅 `gravel` 为 `ready`）、`compare=1`（打开三组对照）、`seam=1`（打开接缝居中）。实际生成仍受服务端白名单与范围校验约束。
+网页查询参数：`seed`（0–4294967295 的整数）、`mode`（`circular`/`zeros`）、`material`（`gravel` 或 `grass`，需对应权重）、`size`（128 或 512，高清需要超分权重）、`compare=1`（打开三组对照）、`seam=1`（打开接缝居中）。实际生成仍受服务端白名单与范围校验约束。
+
+地图扩充入口为 `/expand`，可用 `/expand?compare=1` 查看示例对照。单图训练不依赖预训练权重，任务与缓存保存在 `results/expansions/`。草地与高清贴图的权重文件见[模型说明](../models/README.md)。
 
 ## 3. 模型与路径配置
 
@@ -79,4 +81,4 @@ python -m src.data_prep --input data/reference/你的新图.jpg --output data/pr
 
 ## 6. 可选历史报告工具
 
-`requirements-tools.txt` 仅用于 `tools/` 中重新生成旧版 Word / PPT / Excel 材料；不安装也不影响应用、训练和 37 项自动化测试。历史快照的数字、占位说明与当前整合版不同，具体输入输出与覆盖风险见 [tools/README.md](../tools/README.md)。`tools/package_project.py` 只用标准库，但打包前要求本地默认权重与评估哈希匹配。
+`requirements-tools.txt` 仅用于 `tools/` 中重新生成旧版 Word / PPT / Excel 材料；不安装也不影响应用、训练和自动化测试。历史快照的数字、占位说明与当前整合版不同，具体输入输出与覆盖风险见 [tools/README.md](../tools/README.md)。`tools/package_project.py` 只用标准库，但打包前要求本地默认权重与评估哈希匹配。

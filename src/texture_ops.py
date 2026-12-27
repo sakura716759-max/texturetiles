@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
+from .config import IMAGE_SIZE
+
 
 def as_rgb_image(image: Image.Image) -> Image.Image:
     """统一转成 RGB，保证导出文件是三通道 PNG。"""
@@ -40,9 +42,10 @@ def save_png(image: Image.Image, path, *, optimize: bool = True) -> None:
 
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    as_rgb_image(image).save(output, format="PNG", optimize=optimize)
+    as_rgb_image(image).save(output, format="PNG", optimize=optimize, compress_level=1)
 
 
-def export_name(material: str, seed: int, mode: str) -> str:
+def export_name(material: str, seed: int, mode: str, size: int = IMAGE_SIZE) -> str:
     """生成可追溯的文件名，便于答辩时一一对应随机种子与模型版本。"""
-    return f"texture_{material}_{mode}_seed{seed}.png"
+    suffix = "" if size == IMAGE_SIZE else f"_sr{size}"
+    return f"texture_{material}_{mode}_seed{seed}{suffix}.png"

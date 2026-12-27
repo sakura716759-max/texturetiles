@@ -10,6 +10,8 @@ const state = {
   loading: false,
   result: null,
   view: 'tile',
+  previewSize: 128,
+  compare: false,
 };
 
 const els = {
@@ -19,6 +21,7 @@ const els = {
   seed: $("#seedInput"),
   randomSeed: $("#randomSeedButton"),
   modes: $$('input[name="mode"]'),
+  sizes: $$("#quality button"),
   modeNote: $("#modeNote"),
   generate: $("#generateButton"),
   exportLink: $("#exportLink"),
@@ -73,6 +76,7 @@ function setModelStatus(model) {
   els.backendBanner.classList.toggle("is-warning", !ready);
   els.backendBanner.classList.toggle("is-ready", ready);
   els.backendBanner.textContent = (ready ? model.label + "。" : "当前显示的不是 AI 生成结果。") + model.note;
+  if (ready && model.hd_error) els.backendBanner.textContent += " " + model.hd_error + "，当前仅支持原版。";
 }
 
 function renderMaterial(materials) {
@@ -80,9 +84,7 @@ function renderMaterial(materials) {
   for (const material of materials) {
     const option = document.createElement("option");
     option.value = material.id;
-    option.textContent = material.status === "ready"
-      ? material.name
-      : `${material.name}（第二版规划）`;
+    option.textContent = material.name + ({planned: "（规划中）", unavailable: "（缺少可用权重）"}[material.status] || "");
     option.disabled = material.status !== "ready";
     if (material.id === state.material) option.selected = true;
     els.material.append(option);
@@ -92,6 +94,10 @@ function renderMaterial(materials) {
 
 function currentMaterial() {
   return state.config?.materials.find((item) => item.id === state.material);
+}
+
+function currentModel() {
+  return currentMaterial()?.model ?? state.config.model;
 }
 
 function updateMaterialNote() {
@@ -111,7 +117,8 @@ function renderReference() {
   els.referenceImage.src = material.reference_url || "";
   els.referenceImage.alt = `${material.name}参考照片`;
   els.referenceCaption.textContent = `${material.name} · 512 × 512`;
-  const credit = state.config.reference_credit;
+  $("#materialName").textContent = `${material.name}（${material.english_name}）`;
+  const credit = material.reference_credit ?? state.config.reference_credit;
   els.referenceCredit.textContent = `${credit.source}。${credit.license}。`;
   els.referenceCredit.title = credit.note;
   els.sourceText.textContent = `${credit.source}。${credit.license}。${credit.note}`;
@@ -122,16 +129,31 @@ function setLoading(isLoading) {
   const panels = $$(".panel");
   panels.forEach((panel) => panel.classList.toggle("is-loading", isLoading));
   els.generate.classList.toggle("is-busy", isLoading);
-  for (const control of [els.generate, els.seed, els.randomSeed, els.material, ...els.modes]) {
+  for (const control of [els.generate, els.seed, els.randomSeed, els.material, ...els.modes,
+                         ...els.sizes, $("#previewTab")]) {
     control.disabled = isLoading;
   }
+  $("#compareTab").disabled = isLoading || !state.result?.is_model;
   els.exportLink.classList.toggle("is-disabled", isLoading || !state.result);
   els.generate.querySelector(".button-label").textContent = isLoading ? "生成中" : "生成贴图";
 }
 
-function applyResult(result) {
+function applyResult(result, compare) {
   state.result = result;
-  $("#compareTab").disabled = !result.comparison.length;
+  state.material = result.material;
+  updateMaterialNote();
+  renderReference();
+  setModelStatus(currentModel());
+  state.compare = compare && Boolean(result.comparison.length);
+  if (!state.compare) state.previewSize = result.size[0];
+  $("#preview").hidden = state.compare;
+  $("#compare").hidden = !state.compare;
+  $("#previewTab").setAttribute("aria-pressed", String(!state.compare));
+  $("#compareTab").setAttribute("aria-pressed", String(state.compare));
+  $("#quality").hidden = state.compare || !currentModel().hd_available;
+  for (const button of els.sizes) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.size) === state.previewSize));
+  }
   renderComparison();
   const imageVersion = result.single_url;
   els.singleImage.src = imageVersion;
@@ -141,8 +163,11 @@ function applyResult(result) {
   els.shiftedImage.src = result.shifted_url;
   els.shiftedTileImage.src = result.shifted_tile_url;
   els.singleCaption.textContent = `种子 ${result.seed} · ${result.mode_name}`;
-  els.singleMeta.textContent = `${result.size[0]} × ${result.size[1]} · RGB · ${result.is_model ? "AI 生成" : "联调占位"}`;
-  els.generatedBadge.textContent = result.is_model ? "AI 生成" : "联调占位";
+  const hd = result.size[0] === 512;
+  const spec = `${result.size[0]} × ${result.size[1]} · RGB`;
+  $("#outputSpec").textContent = spec + " · PNG";
+  els.singleMeta.textContent = spec + " · " + (hd ? "128 × 128 生成后经 4 倍超分辨率增强" : result.is_model ? "AI 生成" : "联调占位");
+  els.generatedBadge.textContent = hd ? "高清增强" : result.is_model ? "AI 生成" : "联调占位";
   els.generatedBadge.classList.toggle("is-warning", !result.is_model);
   els.generatedBadge.classList.toggle("is-ready", result.is_model);
   els.exportLink.href = result.export_url;
@@ -151,7 +176,7 @@ function applyResult(result) {
   updateModeNote();
 }
 
-async function generate() {
+async function generate(compare = state.compare, size = state.previewSize, material = state.material) {
   if (state.loading) return;
   const seed = Number(els.seed.value);
   if (!els.seed.value.trim() || !Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
@@ -166,12 +191,13 @@ async function generate() {
     const result = await api("/api/generate", {
       method: "POST",
       body: JSON.stringify({
-        material: state.material,
+        material,
         seed: state.seed,
         mode: state.mode,
+        size: compare ? 128 : size,
       }),
     });
-    applyResult(result);
+    applyResult(result, compare);
   } catch (error) {
     showToast(error.message || "生成失败，请稍后再试。");
   } finally {
@@ -204,16 +230,17 @@ async function init() {
     state.seed = querySeed !== null && /^\d+$/.test(querySeed) ? Number(querySeed) : config.defaults.seed;
     state.mode = queryMode && config.modes.some((mode) => mode.id === queryMode) ? queryMode : config.defaults.mode;
     state.seamOpen = params.get("seam") === "1";
+    const requestedSize = Number(params.get("size"));
+    state.previewSize = currentModel().hd_available && requestedSize !== 128 ? 512 : 128;
 
     renderMaterial(config.materials);
-    setModelStatus(config.model);
+    setModelStatus(currentModel());
     renderReference();
     els.seed.value = String(state.seed);
     $$('input[name="mode"]').forEach((input) => { input.checked = input.value === state.mode; });
     updateModeNote();
     syncSeam();
-    await generate();
-    if (params.get("compare") === "1") $("#compareTab").click();
+    await generate(params.get("compare") === "1" && currentModel().available);
   } catch (error) {
     showToast(error.message || "页面初始化失败。");
     els.backendBanner.classList.add("is-warning");
@@ -229,13 +256,15 @@ els.randomSeed.addEventListener("click", () => {
   els.seed.value = String(randomSeed());
   generate();
 });
-els.material.addEventListener("change", () => {
-  const material = currentMaterial();
+els.material.addEventListener("change", async () => {
+  const material = state.config.materials.find(item => item.id === els.material.value);
   if (material?.status !== "ready") return;
-  state.material = els.material.value;
-  updateMaterialNote();
-  renderReference();
-  generate();
+  const model = material.model ?? state.config.model;
+  const size = model.hd_available ? (currentModel().hd_available ? state.previewSize : 512) : 128;
+  await generate(state.compare && model.available, size, material.id);
+  // 只有成功生成后才更新材质和对应的导出链接。
+  els.material.value = state.material;
+  if (state.compare && state.material === material.id) state.previewSize = size;
 });
 els.modes.forEach((input) => {
   input.addEventListener("change", () => {
@@ -258,7 +287,7 @@ els.seamToggle.addEventListener("change", () => {
 function renderComparison() {
   const result = state.result;
   if (!result?.comparison.length) return;
-  $("#comparisonSeed").textContent = `种子 ${result.seed} · 两版生成器使用相同噪声，直接裁剪组固定不变。`;
+  $("#comparisonSeed").textContent = `种子 ${result.seed} · 统一使用 128 × 128 原版，关闭超分辨率增强。两版生成器使用相同噪声。`;
   const grid = $("#comparisonGrid");
   grid.replaceChildren();
   const labels = {crop: "A　直接裁剪", zeros: "B　普通零填充", circular: "C　循环填充"};
@@ -280,10 +309,13 @@ function renderComparison() {
 for (const tab of [$("#previewTab"), $("#compareTab")]) {
   tab.addEventListener("click", () => {
     const compare = tab.id === "compareTab";
-    $("#preview").hidden = compare;
-    $("#compare").hidden = !compare;
-    $("#previewTab").setAttribute("aria-pressed", String(!compare));
-    $("#compareTab").setAttribute("aria-pressed", String(compare));
+    if (compare !== state.compare) generate(compare);
+  });
+}
+for (const button of els.sizes) {
+  button.addEventListener("click", () => {
+    const size = Number(button.dataset.size);
+    if (size !== state.previewSize) generate(false, size);
   });
 }
 for (const button of $$("#comparisonViews button")) {

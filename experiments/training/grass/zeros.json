@@ -1,0 +1,24 @@
+{
+  "version": "grass-v1",
+  "reference_sha256": "9831a552fdf12d851f37e8833671b6c085740b80736c7e59ed1ba3115beff6b0",
+  "grayscale": false,
+  "seed": 716,
+  "steps": 2000,
+  "batch": 4,
+  "lr": 0.002,
+  "loss": "VGG16_IMAGENET1K_V1_Gram+10_moments",
+  "layers": [
+    1,
+    3,
+    6,
+    8,
+    11,
+    15,
+    18
+  ],
+  "torch": "2.8.0+cu128",
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "mode": "zeros",
+  "seconds": 42.2,
+  "weight_sha256": "5518cbd4db9707806fef2cd29f524ca72caca6b1272927fa04906810a0a1390d"
+}

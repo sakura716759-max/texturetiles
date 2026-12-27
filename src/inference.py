@@ -1,6 +1,6 @@
 """默认纹理生成器的适配层：界面只调用 generate_texture(material, seed, mode)。
 
-默认后端 `src/a_model.py` 是成员 B 整合后的多尺度碎石灰度生成器（文件名是合并
+默认后端 `src/a_model.py` 是成员 B 整合后的多尺度纹理生成器（文件名是合并
 前遗留的兼容入口，并非成员 A 的参考实现）。后端必须暴露：
 
     generate_texture(material: str, seed: int, mode: str = "circular")
@@ -17,6 +17,7 @@ import importlib
 import threading
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -59,7 +60,6 @@ def _load_model_module():
             module = importlib.import_module("src.a_model")
             if not callable(getattr(module, "generate_texture", None)):
                 raise AttributeError("src/a_model.py 缺少 generate_texture(material, seed, mode)")
-            module.validate_models()
             _model_module = module
             _import_error = None
         except ModuleNotFoundError as exc:
@@ -70,27 +70,59 @@ def _load_model_module():
         return _model_module
 
 
-def model_status() -> dict:
-    """返回可供页面展示的模型接入状态。"""
+def _model_for(material):
+    """独立验证每种材质的权重，缺少一组时其余材质继续使用。"""
     module = _load_model_module()
+    if module is None:
+        return None, _import_error
+    try:
+        if hasattr(module, "validate_models"):
+            module.validate_models(material)
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    return module, None
+
+
+@lru_cache(maxsize=2)
+def _sr_error(material) -> str | None:
+    """高清权重是可选项，缺失或不兼容时原版仍能正常使用。"""
+    try:
+        from .super_resolution import load_sr
+        load_sr(material)
+    except FileNotFoundError:
+        return f"缺少高清权重 models/{material}_sr4.pt"
+    except Exception as exc:
+        return f"高清模型加载失败（{type(exc).__name__}）"
+    return None
+
+
+def _version(module, material):
+    if hasattr(module, "model_version"):
+        return module.model_version(material)
+    return str(getattr(module, "MODEL_VERSION", "a-model"))
+
+
+def model_status(material=config.DEFAULT_MATERIAL) -> dict:
+    """返回可供页面展示的模型接入状态。"""
+    module, error = _model_for(material)
     available = module is not None
     if available:
         label = getattr(module, "MODEL_LABEL", "多尺度卷积生成器")
-        version = str(getattr(module, "MODEL_VERSION", "a-model"))
+        version = _version(module, material)
         note = "已接入两套训练权重，点击“三组对照”即可同时查看两版结果和参考图。"
     else:
         label = "未加载整合版模型"
-        version = "placeholder"
-        note = (
-            f"当前使用程序化占位纹理验证界面流程，不能作为 AI 结果展示"
-            f"（{_import_error or '模型模块不可用'}）。"
-        )
+        version = "placeholder" if material == "gravel" else "unavailable"
+        note = f"当前使用程序化占位纹理（{error}）。" if material == "gravel" else str(error)
+    sr_error = _sr_error(material) if available else "需要先加载两套生成器权重"
     return {
         "available": available,
+        "hd_available": sr_error is None,
+        "hd_error": sr_error,
         "label": label,
         "version": version,
         "note": note,
-        "error": None if available else _import_error,
+        "error": error,
     }
 
 
@@ -120,10 +152,10 @@ def _to_pil_image(value) -> Image.Image:
     return image
 
 
-def _module_fingerprint() -> str:
+def _module_fingerprint(material) -> str:
     """把后端模块文件名/修改时间和版本号合成短指纹，用于刷新浏览器缓存。"""
     module = _load_model_module()
-    version = str(getattr(module, "MODEL_VERSION", "a-model")) if module else "placeholder"
+    version = _version(module, material) if module else "placeholder"
     module_file = Path(getattr(module, "__file__", "")) if module else None
     if module_file and module_file.exists():
         stat = module_file.stat()
@@ -139,12 +171,15 @@ def generate_texture(
     mode: str = "circular",
     *,
     allow_placeholder: bool = True,
+    size: int = config.IMAGE_SIZE,
 ) -> GenerationResult:
-    """生成一张 128×128 RGB 贴图。
+    """生成原生 128×128 贴图，可选用训练好的超分模型输出 512×512。
 
     优先调用默认后端的 generate_texture；没有模型时，只有 allow_placeholder=True
     才返回程序化占位图，并在 backend 中标记为 placeholder。
     """
+    if type(size) is not int or size not in (config.IMAGE_SIZE, config.HD_SIZE):
+        raise ValueError("输出尺寸仅支持 128 或 512")
     if material not in config.MATERIALS:
         raise ValueError(f"未知材质: {material}")
     if config.MATERIALS[material]["status"] != "ready":
@@ -157,9 +192,9 @@ def generate_texture(
         raise ValueError(f"随机种子必须是 {config.SEED_MIN} 到 {config.SEED_MAX} 之间的整数")
 
     started = time.perf_counter()
-    module = _load_model_module()
+    module, error = _model_for(material)
     if module is not None:
-        cache_key = (material, mode, seed, _module_fingerprint())
+        cache_key = (material, mode, seed, _module_fingerprint(material))
         with _cache_lock:
             image = _cache.get(cache_key)
         if image is None:
@@ -169,18 +204,29 @@ def generate_texture(
                 if len(_cache) > 128:
                     _cache.clear()
                 _cache[cache_key] = image
+        label = getattr(module, "MODEL_LABEL", "多尺度卷积生成器")
+        version = _version(module, material)
+        fingerprint = cache_key[-1]
+        if size == config.HD_SIZE:
+            if error := _sr_error(material):
+                raise FileNotFoundError(error)
+            from .super_resolution import enhance, sr_version
+            image = enhance(image, seed, material)
+            label += " + 4 倍超分辨率"
+            version += "+" + sr_version(material)
+            fingerprint += "-" + sr_version(material)
         elapsed_ms = (time.perf_counter() - started) * 1000
         return GenerationResult(
             image=image.copy(),
             backend="model",
-            model_label=getattr(module, "MODEL_LABEL", "多尺度卷积生成器"),
+            model_label=label,
             generation_ms=round(elapsed_ms, 1),
-            version=str(getattr(module, "MODEL_VERSION", "a-model")),
-            fingerprint=_module_fingerprint(),
+            version=version,
+            fingerprint=fingerprint,
         )
 
-    if not allow_placeholder:
-        raise FileNotFoundError(_import_error or "整合版模型尚未加载")
+    if not allow_placeholder or size == config.HD_SIZE or material != "gravel":
+        raise FileNotFoundError(error or "缺少生成器权重")
     image = generate_periodic_placeholder(seed, config.IMAGE_SIZE)
     elapsed_ms = (time.perf_counter() - started) * 1000
     return GenerationResult(

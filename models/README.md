@@ -1,4 +1,4 @@
-# 灰色碎石模型与权重约定
+# 草地与碎石模型及权重约定
 
 本目录保存两套并行模型的文件约定，**权重文件全部按 `.gitignore` 约定不入库**；单独克隆或下载自动生成的 Source code 压缩包时，需要另取权重或重新训练。
 
@@ -10,6 +10,18 @@
 - 获取：只有源码时，可将 [v1.0.0 权重包](https://github.com/sakura716759-max/texturetiles/releases/download/v1.0.0/TextureTiles-models-v1.0.0.zip) 解压到项目根目录，使两个 `.pt` 位于本目录；或在已有 VGG 缓存的训练环境中运行 `python -m training.train --mode both --steps 2000 --seed 716 --batch 4 --lr 0.002`。
 - 校验：加载时核对 `gravel-v1`、填充方式、当前 `data/processed/gravel_128.png` 的 SHA-256，并检查两版训练设置与参考图一致。当前权重 SHA-256 见 [实验汇总](../experiments/summary.json) 的 `hashes` 字段；也可以通过 `python tools/package_project.py` 打包前自动校验。
 - 替换任意一份权重、参考图或模型代码后请重启服务；不能只重命名权重文件，也不能只改一版。
+
+## 彩色草地
+
+草地版包含 `grass_zeros.pt`、`grass_circular.pt` 两个 RGB 生成器（各 70,299 个参数）和 `grass_sr4.pt` 高清权重（260,115 个参数）。这三份权重与碎石模型分开加载。若缺少草地生成器，网页禁用草地选项。缺少草地高清权重时，草地仍可按 128 × 128 预览和导出。训练命令见[项目说明](../README.md)。
+
+## 碎石高清增强
+
+高清演示包另含 `gravel_sr4.pt`（258,961 个参数）。它在原有生成器之后运行，输出 512 × 512 RGB 贴图。训练入口为 `python -m training.train_sr`，训练 3,000 步。加载时验证版本和 512 × 512 参考照片的 SHA-256。v1.0.0 发布包不含此文件，缺少时仍可使用原版。更换权重后重启服务。
+
+## 单图扩充
+
+地图扩充使用独立的自监督卷积网络，直接从输入图像训练。缓存位于 `results/expansions/models/`，和固定材质的生成器、超分权重分别保存。无需下载任何预训练权重即可使用扩图页。
 
 ## 成员 A 的独立参考实现
 
