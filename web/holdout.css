@@ -1,0 +1,45 @@
+[hidden] { display:none !important }
+.intro,.controls,.actions,#reference { display:flex; align-items:center; justify-content:space-between; gap:20px }
+.intro { margin:30px 0 24px }
+.actions { flex-shrink:0; font-size:14px }
+#counter { font:600 14px var(--mono); color:var(--clay) }
+h1,h2 { font-family:var(--serif); margin:8px 0 }
+h1 { font-size:clamp(22px,2.4vw,34px) }
+h2 { font-size:20px }
+p,dl { color:var(--ink-soft); font-size:14px; line-height:1.75; margin:0; max-width:700px }
+#samples { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px }
+article, #reference { border:1px solid var(--line); border-radius:18px; padding:18px; background:var(--card); box-shadow:0 8px 30px #45381d0b }
+article h2 { margin:0 0 15px }
+figure { position:relative; margin:0 0 16px }
+.outlined figure::after { content:""; position:absolute; inset:25%; border:2px dashed #fff; box-shadow:0 0 0 1px #172b21 }
+figure img,#reference img { width:100%; height:auto; border-radius:7px; display:block }
+#reference { margin:24px auto 0; justify-content:start }
+#reference img { max-width:260px }
+dl { display:grid; grid-template-columns:1fr auto }
+dd { margin:0; font-variant-numeric:tabular-nums; color:var(--moss-dark) }
+fieldset { border:0; margin:12px 0 0; padding:0; display:flex; gap:6px; min-width:0 }
+legend { margin:0 0 8px; font-size:14px }
+fieldset label { flex:1; position:relative; cursor:pointer }
+fieldset input { position:absolute; opacity:0 }
+fieldset span { border:1px solid var(--line); border-radius:8px; display:block; text-align:center; line-height:35px }
+fieldset input:checked + span { color:white; background:var(--moss-dark) }
+fieldset input:focus-visible + span { outline:3px solid var(--gold) }
+fieldset label:hover span { border-color:var(--moss) }
+.controls { margin:18px 0 }
+progress { width:min(220px,22vw); height:8px; accent-color:var(--moss) }
+button:disabled { opacity:.5; cursor:default }
+input { accent-color:var(--moss) }
+#message { color:#96310b; margin-top:12px }
+.fine { margin:20px auto 36px; text-align:center }
+@media(max-width:960px) {
+  .intro { flex-direction:column; align-items:flex-start }
+  #samples { gap:10px }
+  article { padding:12px }
+}
+@media(max-width:760px) {
+  #samples { grid-template-columns:1fr }
+  #reference { flex-direction:column }
+  .controls,.actions { flex-wrap:wrap; gap:8px }
+  .views .view-link { padding:7px 10px; font-size:13px }
+  .controls progress { order:3; width:100% }
+}

@@ -31,6 +31,7 @@
       const frame = document.getElementById("app");
       await new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
       const doc = () => frame.contentDocument;
+      const q = selector => doc().querySelector(selector);
       const loaded = size => doc().querySelector("#singleImage")?.naturalWidth === size &&
         doc().querySelector("#tileImage")?.naturalWidth === size * 3 &&
         !doc().querySelector("#generateButton").disabled;
@@ -167,7 +168,6 @@
           doc().querySelector("#scoreRows").rows.length === 3 &&
           doc().querySelector("#centerSize").textContent === "192 × 128");
         if (valid) {
-          const q = selector => doc().querySelector(selector);
           const layer = q("#validationLayer");
           const slide = q("#splitPosition");
           slide.value = 75;
@@ -253,6 +253,40 @@
               q('[data-method="ai"] h2').textContent === "结构延续");
             q("#backToMap").click();
           }
+        }
+      }
+      const page = "/static/holdout.html";
+      frame.src = page;
+      const blind = await waitFor(() => q("#samples article") && !q("#next").disabled);
+      check("B-51", "盲评隐藏所有方法名及参考图", blind && q("#reference").hidden &&
+        !/直接平铺|镜像扩充|AI 纹理/.test(q("#samples").textContent) && q("#save").hidden);
+      if (blind) {
+        q("#inspect").click();
+        check("B-52", "只读演示显示指标且不产生评分", !q("#reference").hidden &&
+          doc().querySelectorAll("#samples dl").length===3 && q("#save").hidden);
+        frame.src = page+"?test=survey";
+        const fresh = await waitFor(() => q("#samples input") && !q("#next").disabled);
+        check("B-53", "空白评分禁止提交", fresh && !q("#survey").checkValidity());
+        if (fresh) {
+          // Isolated UI test. Intercept the CSV so no mock answers are saved.
+          for (let i=0;i<4;i++) {
+            for (const field of doc().querySelectorAll("#samples fieldset")) field.querySelector("input").click();
+            q("#next").click();
+            if (!await waitFor(() => !q("#next").disabled)) break;
+          }
+          check("B-54", "完成四组后才揭示结果并开放导出", !q("#save").hidden && !q("#reference").hidden);
+          let download;
+          const capture = e => {
+            if (!e.target.matches("a[download]")) return;
+            e.preventDefault();
+            download = frame.contentWindow.fetch(e.target.href).then(r => r.text());
+          };
+          doc().addEventListener("click", capture);
+          q("#save").click();
+          doc().removeEventListener("click", capture);
+          const answers = (await download || "").trim().split(/\r?\n/);
+          check("B-55", "导出包含完整的十二组匿名评分", answers.length === 13 &&
+            answers.slice(1).every(r => /^[0-9a-f]{24},\w+,[ABC],(tile|mirror|ai),1,1$/.test(r)));
         }
       }
       report.finished = new Date().toISOString();

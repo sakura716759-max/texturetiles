@@ -1,0 +1,123 @@
+{
+  "model": "ground-fill-v2",
+  "steps": 500,
+  "torch": "2.8.0+cu128",
+  "device": "cuda",
+  "preview_seed": 2026,
+  "seeds": [
+    2026,
+    2027,
+    2028,
+    2029
+  ],
+  "samples": [
+    {
+      "name": "Grass001",
+      "scores": {
+        "tile": {
+          "mae": 13.1761,
+          "color": 0.4957,
+          "gradient": 10.062,
+          "seam": 6.6685,
+          "repeat": 63.1119
+        },
+        "mirror": {
+          "mae": 13.2773,
+          "color": 0.4957,
+          "gradient": 10.0038,
+          "seam": 6.7049,
+          "repeat": 62.6041
+        },
+        "ai": {
+          "mae": 13.0882,
+          "color": 0.6767,
+          "gradient": 9.987,
+          "seam": 0.4013,
+          "repeat": 2.5433
+        }
+      },
+      "source_rgb_sha256": "5cce96f6aaf40c2791d3eca312cdca6db3d8a3b43a2ff05e444812a4844a973a"
+    },
+    {
+      "name": "Grass005",
+      "scores": {
+        "tile": {
+          "mae": 16.123,
+          "color": 0.5607,
+          "gradient": 14.0453,
+          "seam": 5.5704,
+          "repeat": 63.1119
+        },
+        "mirror": {
+          "mae": 16.1656,
+          "color": 0.5607,
+          "gradient": 13.9375,
+          "seam": 9.5049,
+          "repeat": 62.6041
+        },
+        "ai": {
+          "mae": 15.7796,
+          "color": 0.9015,
+          "gradient": 13.7327,
+          "seam": 1.144,
+          "repeat": 4.0772
+        }
+      },
+      "source_rgb_sha256": "ee58b66c03b8a571be2fce666ee424b3fb3b4494dd2b041f702c2ed2a05865c3"
+    },
+    {
+      "name": "Gravel001",
+      "scores": {
+        "tile": {
+          "mae": 41.8459,
+          "color": 1.7967,
+          "gradient": 25.8499,
+          "seam": 32.1866,
+          "repeat": 63.1119
+        },
+        "mirror": {
+          "mae": 41.3911,
+          "color": 1.7967,
+          "gradient": 25.4948,
+          "seam": 16.7863,
+          "repeat": 62.6041
+        },
+        "ai": {
+          "mae": 40.3869,
+          "color": 3.1386,
+          "gradient": 25.4094,
+          "seam": 2.3082,
+          "repeat": 2.4038
+        }
+      },
+      "source_rgb_sha256": "77bd7831a14b81dd976ec71503db555e43d421c038d7d1a1484e466500a499f4"
+    },
+    {
+      "name": "Ground037",
+      "scores": {
+        "tile": {
+          "mae": 31.6507,
+          "color": 4.867,
+          "gradient": 32.4685,
+          "seam": 8.8825,
+          "repeat": 63.1119
+        },
+        "mirror": {
+          "mae": 31.3625,
+          "color": 4.867,
+          "gradient": 32.1953,
+          "seam": 22.8121,
+          "repeat": 62.6041
+        },
+        "ai": {
+          "mae": 30.7504,
+          "color": 6.3738,
+          "gradient": 31.4454,
+          "seam": 4.6331,
+          "repeat": 1.9397
+        }
+      },
+      "source_rgb_sha256": "86fa88bd064a7009ec31a929d88f217ae2a11fae77f281dea0e783ce27fb1996"
+    }
+  ]
+}

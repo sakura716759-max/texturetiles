@@ -11,7 +11,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
     "app.py", "README.md", "requirements.txt", "requirements-tools.txt", "启动演示.cmd",
-    "src/*.py", "web/*", "training/*.py", "tests/*.py", "tests/fixtures/*.jpg",
+    "src/*.py", "web/*", "web/holdout/*.png", "web/holdout/index.json",
+    "training/*.py", "tests/*.py", "tests/fixtures/*.jpg",
     "data/*.md", "data/*.json", "data/*.csv", "data/reference/*.md",
     "data/reference/gravel_reference.jpg", "data/processed/gravel_128.png",
     "data/reference/grass_reference.png", "data/processed/grass_128.png",
