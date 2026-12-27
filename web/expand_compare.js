@@ -215,7 +215,8 @@ const mapComparison = (() => {
     get("compareEdge").replaceChildren(...edges.map(e => new Option(names[e.name], e.name)));
     get("compareEdge").disabled = edges.length === 1;
     get("edgePosition").value = 50;
-    get("compareInfo").textContent = names[job.direction] + " " + job.scale + "×   ·   " + w + " × " + h +
+    const task = job.validation ? "自我验证 · 中心训练区" : names[job.direction] + " " + job.scale + "×";
+    get("compareInfo").textContent = task + "   ·   " + w + " × " + h +
       " → " + p.width + " × " + p.height + " px   ·   AI 种子 " + job.seed;
     rows = methods.map(([key, name, description], i) => {
       const map = key === "ai" ? ai : baseline(source, p, key === "mirror");

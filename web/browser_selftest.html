@@ -160,6 +160,48 @@
         check("B-29", "在特写中导出三份独立 PNG 仍保留完整尺寸", await waitFor(() =>
           pngs.length === 4 && pngs.slice(1).every(img => img.naturalWidth === 768 && img.naturalHeight === 512), 5000));
         doc().removeEventListener("click", capture);
+        doc().querySelector("#backToMap").click();
+        doc().querySelector('[data-task="validate"]').click();
+        const valid = await waitFor(() => doc().querySelector("#validationReport")?.hidden === false);
+        check("B-30", "切换自我验证并展示真实草地评分", valid &&
+          doc().querySelector("#scoreRows").rows.length === 3 &&
+          doc().querySelector("#centerSize").textContent === "192 × 128");
+        if (valid) {
+          const q = selector => doc().querySelector(selector);
+          const layer = q("#validationLayer");
+          const slide = q("#splitPosition");
+          slide.value = 75;
+          slide.dispatchEvent(new Event("input"));
+          check("B-31", "对比滑块同步移动分割线", !q("#splitControl").hidden &&
+            q("#divider").style.left === "75%" && layer.style.clipPath.includes("25%"));
+          q('[data-validation-view="mask"]').click();
+          const rgba = (x,y) => [...layer.getContext("2d").getImageData(x,y,1,1).data];
+          check("B-32", "仅展示训练中心并隐藏外围", rgba(0,0)[3] === 0 &&
+            rgba(96,64)[3] === 255 && q("#result").hidden);
+          q('[data-validation-view="error"]').click();
+          check("B-33", "误差图不计入已知中心", rgba(0,0)[3] === 255 &&
+            rgba(96,64).join() === "211,212,206,255");
+          let csv;
+          const intercept = event => {
+            if (!event.target.matches("a[download]")) return;
+            event.preventDefault();
+            csv = frame.contentWindow.fetch(event.target.href).then(res => res.text());
+          };
+          doc().addEventListener("click", intercept);
+          q("#saveScores").click();
+          doc().removeEventListener("click", intercept);
+          const lines = (await csv || "").trim().split(/\r?\n/);
+          check("B-34", "CSV 为三组同种子同范围记录", lines.length === 4 &&
+            lines.slice(1).every(row => row.includes(",2026,384,256,192,128,73728,")));
+          q("#compareMaps").click();
+          check("B-35", "验证模式与三组对照共用中心训练区", maps().length === 3 &&
+            q("#compareInfo").textContent.includes("192 × 128"));
+          q("#backToMap").click();
+          q("#seed").value = 2030;
+          q("#seed").dispatchEvent(new Event("input"));
+          check("B-36", "更换种子后不展示旧成绩", q("#validationReport").hidden &&
+            q("#export").hidden && q("#compareMaps").disabled);
+        }
       }
       report.finished = new Date().toISOString();
       report.ok = report.cases.every((item) => item.passed);

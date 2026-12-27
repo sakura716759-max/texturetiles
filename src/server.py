@@ -239,16 +239,18 @@ class TextureHandler(BaseHTTPRequestHandler):
                 self.send_file(WEB_DIR / "index.html")
             elif path == "/expand":
                 self.send_file(WEB_DIR / "expand.html")
-            elif match := re.fullmatch(r"/api/expand/(demo|[0-9a-f]{32})(?:/(original\.png|map\.png|export))?", path):
+            elif match := re.fullmatch(r"/api/expand/(demo|validation-demo|[0-9a-f]{32})(?:/(original\.png|map\.png|export))?", path):
                 job, item = match.groups()
                 jobs = self.server.expansions
                 state = jobs.status(job)
                 if item is None:
                     self.send_json({"ok": True, **state})
                 elif item == "original.png":
-                    self.send_file(jobs.folder(job) / "original.png")
+                    self.send_file(jobs.original_path(job))
                 elif state["stage"] == "done":
                     name = f'ground_{state["direction"]}_{state["scale"]}x_{state["seed"]}.png'
+                    if state.get("validation"):
+                        name = f'ground_validation_{state["seed"]}.png'
                     self.send_file(jobs.folder(job) / "map.png",
                                    f'attachment; filename="{name}"' if item == "export" else None)
                 else:
@@ -320,7 +322,11 @@ class TextureHandler(BaseHTTPRequestHandler):
             raise ValueError("倍数和种子需为整数。") from exc
         if not 0 < length <= MAX_BYTES:
             raise ValueError("请选择 12 MB 以内的地面图片。")
-        state = jobs.submit(self.rfile.read(length), params.get("direction", ["all"])[0], scale, seed)
+        validate = params.get("validate", ["0"])
+        if validate not in (["0"], ["1"]):
+            raise ValueError("validate 需为 0 或 1。")
+        state = jobs.submit(self.rfile.read(length), params.get("direction", ["all"])[0], scale, seed,
+                            validate=validate == ["1"])
         self.send_json({"ok": True, **state}, HTTPStatus.ACCEPTED)
 
     def serve_under(self, root: Path, relative: str) -> None:

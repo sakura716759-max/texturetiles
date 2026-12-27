@@ -89,6 +89,32 @@ progress::-webkit-progress-value { border-radius:4px; background:var(--moss) }
 .group dl div:last-child dd { font-weight:700 }
 #compareNote { margin:14px 0; font-size:13px }
 #saveError { color:#9d3620 }
+.task-switch { margin-bottom:16px }
+.task-switch button { font-size:14px; padding:7px }
+.task-switch button[aria-pressed=true] { color:white; background:var(--moss); border-color:var(--moss) }
+#validationIntro { background:#edf1e8; border-radius:10px; padding:11px 13px; margin-top:14px }
+#validationIntro h3 { margin:0 0 3px; color:var(--moss-dark) }
+#centerSize { font:600 14px/44px var(--mono) }
+#validationModes button { padding:5px 10px }
+#board:has(.validating) { height:clamp(300px,min(43vh,33vw),540px) }
+#validationLayer { position:absolute; inset:0; width:100%; height:100% }
+#world.validating #original::after { box-shadow:0 0 0 1px #19271888 }
+#divider { position:absolute; top:0; bottom:0; width:2px; background:white; box-shadow:0 0 3px #162817 }
+#splitControl { padding:12px 20px 0; gap:14px; font-size:13px; font-weight:600; color:var(--moss-dark) }
+#splitPosition { flex:1; min-width:0; margin:0; accent-color:var(--moss); cursor:ew-resize }
+#validationReport { border-top:1px solid var(--line); padding:16px 20px }
+#validationReport .help { margin:7px 0 }
+#validationReport details { color:var(--moss); font-size:13px }
+#validationReport summary { width:fit-content; cursor:pointer }
+#validationReport ul { padding-left:20px }
+.score-wrap { overflow-x:auto }
+.score-wrap table { width:100%; text-align:right; font-size:13px; border-collapse:collapse; white-space:nowrap }
+.score-wrap th,.score-wrap td { padding:7px 10px; border-bottom:1px solid var(--line) }
+.score-wrap th { font-weight:600 }
+.score-wrap th:first-child { text-align:left }
+.score-wrap thead { color:var(--ink-soft); background:#f6f3eb }
+.score-wrap td { font-family:var(--mono) }
+.score-wrap .lowest { background:#e2ebdc; font-weight:700; color:#234629 }
 @media(max-width:1090px) { .preview-bar { flex-wrap:wrap } }
 @media(max-width:980px){
   .lab { gap:12px; grid-template-columns:300px minmax(0,1fr) }
@@ -98,6 +124,11 @@ progress::-webkit-progress-value { border-radius:4px; background:var(--moss) }
   h2 { font-size:17px }
 }
 @media(max-width:780px){
+  #validationModes button { padding-inline:6px }
+  #validationReport { padding:12px 15px }
+  #board:has(.validating) { height:clamp(240px,66vw,440px) }
+  .score-wrap th,.score-wrap td { padding:6px 7px; font-size:12px }
+  .score-wrap th:first-child { position:sticky; left:0; background:var(--card) }
   #mapGroups { grid-template-columns:1fr }
   .map-frame canvas { max-height:55vh }
   .compare-header .button,.preview-actions button,#modes button { padding-inline:9px; font-size:13px }

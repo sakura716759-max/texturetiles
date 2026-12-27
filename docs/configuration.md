@@ -33,6 +33,8 @@ python app.py --no-open --port 8501
 
 地图扩充入口为 `/expand`，可用 `/expand?compare=1` 查看示例对照。单图训练不依赖预训练权重，任务与缓存保存在 `results/expansions/`。草地与高清贴图的权重文件见[模型说明](../models/README.md)。
 
+自我验证入口为 `/expand?validate=1`。向 `POST /api/expand?validate=1&seed=2026` 提交原始图片字节，宽高均需至少 128 像素。保留默认方向和倍数。通过 `GET /api/expand/<id>` 查询进度，完成后读取 `scores.methods` 下的 `tile`、`mirror` 和 `ai`。其中 `size` 是训练区尺寸，`plan` 记录完整画布和中心坐标，`original.png` 为完整原图。评分定义见[自我验证](../README.md#自我验证)。
+
 ## 3. 模型与路径配置
 
 所有路径定义在 `src/config.py`：

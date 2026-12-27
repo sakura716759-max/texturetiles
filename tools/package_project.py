@@ -16,6 +16,7 @@ INCLUDE = (
     "data/reference/gravel_reference.jpg", "data/processed/gravel_128.png",
     "data/reference/grass_reference.png", "data/processed/grass_128.png",
     "data/expansion_demo/original.png", "data/expansion_demo/map.png", "data/expansion_demo/status.json",
+    "data/validation_demo/map.png", "data/validation_demo/status.json",
     "docs/*.md", "models/README.md", "models/gravel_zeros.pt", "models/gravel_circular.pt",
     "experiments/*.py", "experiments/*.json", "experiments/*.csv", "experiments/*.png",
     "experiments/tests.txt", "experiments/training/*", "experiments/samples/*.png",

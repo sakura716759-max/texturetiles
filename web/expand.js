@@ -4,9 +4,10 @@ const all = selector => Array.from(document.querySelectorAll(selector));
 const format = (w, h) => w + " × " + h;
 const apiRoot = "/api/expand";
 const state = { source: null, size: null, direction: "all", scale: 2, job: null,
-                busy: false, objectUrl: null, mode: "outline", task: null };
+                busy: false, objectUrl: null, mode: "outline", task: null, validate: false };
 const stages = {prepare: "准备训练", train: "学习地面纹理", extend: "沿边缘扩充", restore: "修复接缝和细节",
-                done: "扩充完成", cancelled: "任务已取消", failed: "任务失败"};
+                evaluate: "比对真实外围", done: "扩充完成", cancelled: "任务已取消", failed: "任务失败"};
+const isDemo = id => id === "demo" || id === "validation-demo";
 const finished = job => ["done", "cancelled", "failed"].includes(job.stage);
 
 async function request(url, body) {
@@ -34,6 +35,7 @@ function busy(on) {
 }
 
 function plan() {
+  if (state.validate) return validationView.geometry(state.size);
   const [w, h] = state.size;
   const d = state.direction;
   const dx = ["up", "down"].includes(d) ? 0 : (state.scale - 1) * w;
@@ -44,14 +46,15 @@ function plan() {
 
 function matches() {
   const j = state.job;
-  return j?.stage === "done" && j.direction === state.direction && j.scale === state.scale
+  return j?.stage === "done" && Boolean(j.validation) === state.validate
+    && (state.validate || (j.direction === state.direction && j.scale === state.scale))
     && el("seed").value !== "" && j.seed === Number(el("seed").value);
 }
 
 function position() {
   if (!state.size) return;
   const p = plan();
-  const [w, h] = state.size;
+  const [w, h] = state.validate ? [p.w, p.h] : state.size;
   const ratio = Math.min((el("board").clientWidth - 36) / p.width, (el("board").clientHeight - 36) / p.height);
   Object.assign(el("world").style, {width: p.width*ratio + "px", height: p.height*ratio + "px"});
   Object.assign(el("original").style, {left: 100*p.left/p.width + "%", top: 100*p.top/p.height + "%",
@@ -66,7 +69,20 @@ function draw() {
   const ready = matches();
   const mode = ready ? state.mode : "original";
   const job = state.job;
-  if (job?.stage === "done") el("stage").textContent = ready ? "扩充完成" : "上次扩充完成";
+  const validate = state.validate;
+  el("dirTitle").hidden = el("directions").hidden = el("scaleControl").hidden = validate;
+  el("validationIntro").hidden = el("centerInfo").hidden = el("validationModes").hidden = !validate;
+  el("modes").hidden = validate;
+  el("previewTitle").textContent = validate ? "自我验证" : "扩充预览";
+  el("originalLabel").textContent = validate ? "训练区" : "原图";
+  el("originalLabel").hidden = false;
+  el("sizeLabel").textContent = validate ? "原图尺寸" : "输出尺寸";
+  if (validate) el("centerSize").textContent = format(p.w, p.h);
+  for (const button of all("[data-task]")) {
+    button.setAttribute("aria-pressed", String(validate === (button.dataset.task === "validate")));
+  }
+  if (job?.stage === "done" && Boolean(job.validation) === validate) el("stage").textContent = (ready ? "" : "上次") +
+    (job.validation ? "验证完成" : "扩充完成");
   for (const key of ["scale", "direction", "view"]) {
     for (const button of all("[data-" + key + "]")) {
       const active = key === "view" ? mode : String(state[key]);
@@ -79,17 +95,23 @@ function draw() {
   el("original").hidden = mode === "full";
   el("source").hidden = mode !== "original";
   el("dimensions").textContent = format(p.width,p.height) + " px";
-  el("summary").textContent = format(...state.size) + " → " + format(p.width,p.height) + " px";
-  el("tag").textContent = ready ? (job.id === "demo" ? "草地示例" : "已完成") :
+  const input = validate ? format(p.w,p.h) : format(...state.size);
+  el("summary").textContent = input + " → " + format(p.width,p.height) + " px";
+  el("tag").textContent = ready ? (isDemo(job.id) ? "草地示例" : "已完成") :
     state.task ? "进行中" : "范围预览";
   el("details").textContent = ready ? "原图像素已校验 · 导出的 PNG 不含标记" :
     "斜线区域将由模型补充，原图保持不变。";
   el("start").textContent = job?.stage === "done" && job.id !== "demo" ?
     (ready ? "换个种子再扩图" : "复用模型并扩图") : "开始训练并扩图";
+  if (validate) el("start").textContent = ready ? "重新验证当前种子" : "开始自我验证";
+  else if (job?.validation) el("start").textContent = "开始训练并扩图";
+  validationView.draw(validate, p, ready ? job : null);
   el("export").hidden = !ready;
   if (ready) el("export").href = apiRoot + "/" + job.id + "/export";
   const large = Math.max(p.width,p.height) > 4096 || p.width*p.height > 4194304;
-  el("start").disabled = state.busy || !state.source || large;
+  const small = validate && Math.min(...state.size) < 128;
+  el("start").disabled = state.busy || !state.source || large || small;
+  if (small) error("自我验证要求图片宽高均至少 128 像素。请换图或切回常规扩充。");
   if (large) error("输出最长边上限 4096 像素，面积上限 419 万像素。请降低倍数或换小图。");
 }
 
@@ -111,7 +133,7 @@ function readings(job) {
     el("trace").setAttribute("points", points.join(" "));
   }
   el("trainingNote").textContent = done ?
-    (job.id === "demo" ? "示例训练记录" : job.cached ? "已复用权重，曲线来自首次训练" : "已保存专属权重") +
+    (isDemo(job.id) ? "示例训练记录" : job.cached ? "已复用权重，曲线来自首次训练" : "已保存专属权重") +
       " · " + (job.seconds ?? job.training_seconds) + " 秒" :
     job && !finished(job) ? "训练在本机运行，刷新此页可恢复进度。" :
     "首次扩图会训练 500 步。相同图片可以直接复用权重。";
@@ -138,8 +160,10 @@ async function selectSource(blob, name) {
   state.job = null;
   el("filename").textContent = name + " · " + format(...state.size);
   el("thumb").src = el("source").src = url;
+  await el("source").decode();
   el("thumb").hidden = false;
   state.mode = "outline";
+  validationView.reset();
   readings(null);
 }
 
@@ -149,7 +173,7 @@ async function choose(getBlob, name) {
   error();
   try {
     await selectSource(await getBlob(), name);
-    history.replaceState(null, "", "/expand");
+    history.replaceState(null, "", state.validate ? "/expand?validate=1" : "/expand");
   } catch (e) { error(e.message); }
   finally { busy(false); draw(); }
 }
@@ -159,18 +183,21 @@ async function poll(job) {
   busy(true);
   state.job = job;
   state.mode = "outline";
+  validationView.reset();
   draw();
   while (!finished(job)) {
     readings(job);
     await new Promise(resolve => setTimeout(resolve, 350));
     job = await request(apiRoot + "/" + state.task);
   }
-  state.job = job;
   readings(job);
   if (job.stage === "done") {
     el("result").src = apiRoot + "/" + job.id + "/map.png";
-    await el("result").decode();
+    // Compare with the server's decoded RGB master, including EXIF orientation.
+    if (job.validation) el("source").src = apiRoot + "/" + job.id + "/original.png";
+    await Promise.all([el("result").decode(), el("source").decode()]);
   } else if (job.stage === "failed") error(job.message);
+  state.job = job;
 }
 
 async function openJob(id) {
@@ -180,11 +207,12 @@ async function openJob(id) {
   try {
     const job = await request(apiRoot + "/" + id);
     const original = await fetch(apiRoot + "/" + id + "/original.png");
-    await selectSource(await original.blob(), id === "demo" ? "草地" : "本地样本");
+    await selectSource(await original.blob(), isDemo(id) ? "草地" : "本地样本");
+    state.validate = Boolean(job.validation);
     state.direction = job.direction;
     state.scale = job.scale;
     el("seed").value = job.seed;
-    history.replaceState(null, "", id === "demo" ? "/expand" : "/expand?job=" + job.id);
+    history.replaceState(null, "", isDemo(id) ? (state.validate ? "/expand?validate=1" : "/expand") : "/expand?job=" + job.id);
     await poll(job);
   } catch (e) { error(e.message + " 可重新选择图片或刷新页面。"); }
   finally { busy(false); draw(); }
@@ -202,6 +230,23 @@ function showComparison() {
 
 el("compareMaps").onclick = showComparison;
 
+for (const button of all("[data-task]")) button.onclick = () => {
+  const validate = button.dataset.task === "validate";
+  if (state.busy || state.validate === validate) return;
+  if (isDemo(state.job?.id) && Number(el("seed").value) === state.job.seed) {
+    return openJob(validate ? "validation-demo" : "demo");
+  }
+  state.validate = validate;
+  validationView.reset();
+  error();
+  readings(Boolean(state.job?.validation) === validate ? state.job : null);
+  draw();
+};
+for (const button of all("[data-validation-view]")) button.onclick = () => {
+  validationView.select(button.dataset.validationView);
+  draw();
+};
+
 function shuffle() {
   const seed = Number(el("seed").value);
   let next = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000;
@@ -213,8 +258,13 @@ function shuffle() {
 el("settings").addEventListener("submit", async event => {
   event.preventDefault();
   if (state.busy || !state.source) return;
-  if (matches() && state.job.id !== "demo") shuffle();
-  const params = new URLSearchParams({direction:state.direction, scale:state.scale, seed:el("seed").value});
+  if (!state.validate && matches() && state.job.id !== "demo") shuffle();
+  const params = new URLSearchParams({seed:el("seed").value});
+  if (state.validate) params.set("validate", "1");
+  else {
+    params.set("direction", state.direction);
+    params.set("scale", state.scale);
+  }
   busy(true);
   error();
   try {
@@ -244,7 +294,7 @@ el("upload").ondrop = event => {
   const file = event.dataTransfer.files[0];
   if (file) choose(() => file, "上传图片");
 };
-el("grass").onclick = () => openJob("demo");
+el("grass").onclick = () => openJob(state.validate ? "validation-demo" : "demo");
 el("gravel").onclick = () => choose(async () => (await fetch("/media/reference/gravel_reference.jpg")).blob(), "碎石");
 el("shuffle").onclick = shuffle;
 el("seed").oninput = () => { error(); draw(); };
@@ -256,5 +306,6 @@ for (const b of all("[data-direction],[data-scale],[data-view]")) b.onclick = ()
   draw();
 };
 new ResizeObserver(position).observe(el("board"));
-const id = new URLSearchParams(location.search).get("job");
-openJob(/^[0-9a-f]{32}$/.test(id) ? id : "demo");
+const params = new URLSearchParams(location.search);
+const id = params.get("job");
+openJob(/^[0-9a-f]{32}$/.test(id) ? id : params.get("validate") === "1" ? "validation-demo" : "demo");

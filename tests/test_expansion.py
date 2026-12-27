@@ -16,6 +16,7 @@ import torch
 from src import config, server
 from src.expansion import decode, expand, layout
 from src.expansion_jobs import ExpansionJobs
+from src.expansion_validation import evaluate, split_center, _baseline
 from training.expand import fit
 
 
@@ -87,6 +88,42 @@ class ExpansionTests(unittest.TestCase):
         self.assertTrue(np.array_equal(original, decode(config.MATERIALS["grass"]["reference"].read_bytes())[128:384,64:448]))
 
 
+class ValidationTests(unittest.TestCase):
+    def test_perfect_reconstruction_and_hidden_only_error(self):
+        truth = np.zeros((128, 130, 3), dtype=np.uint8)
+        center, plan = split_center(truth)
+        self.assertFalse(np.shares_memory(center, truth))
+        scores = evaluate(truth, center, plan, truth)
+        self.assertEqual(scores["pixels"], 128*130 - 64*65)
+        for metrics in scores["methods"].values():
+            self.assertTrue(all(v == 0 for v in metrics.values()))
+        changed = np.full_like(truth, 255)
+        changed[plan.top:plan.top+64, plan.left:plan.left+65] = center
+        ai = evaluate(truth, center, plan, changed)["methods"]["ai"]
+        self.assertEqual(ai, dict(mae=255, gradient=0, color=255, seam=255, repeat=0))
+
+    def test_odd_geometry_and_mirror_alignment(self):
+        photo = np.random.default_rng(42).integers(256, size=(131, 173, 3), dtype=np.uint8)
+        center, p = split_center(photo)
+        self.assertEqual((p.width, p.height, p.left, p.top), (173, 131, 43, 33))
+        self.assertTrue(np.array_equal(center, photo[33:98, 43:129]))
+        for mirror, mode in ((False, "wrap"), (True, "symmetric")):
+            expected = np.pad(center, ((33, 33), (43, 44), (0, 0)), mode=mode)
+            self.assertTrue(np.array_equal(_baseline(center, p, mirror), expected))
+
+    def test_demo_scores_match_bundled_png(self):
+        demo = ExpansionJobs(Path("."), demo=True)
+        status = demo.status("validation-demo")
+        truth = decode(demo.original_path("validation-demo").read_bytes())
+        center, plan = split_center(truth)
+        result = decode((demo.folder("validation-demo") / "map.png").read_bytes())
+        self.assertTrue(np.array_equal(center, result[64:192, 96:288]))
+        self.assertEqual(status["scores"], evaluate(truth, center, plan, result))
+        self.assertEqual(status["scores"]["pixels"], 73728)
+        self.assertEqual(status["scores"]["methods"]["tile"]["repeat"], 66.6667)
+        self.assertNotEqual(status["model"], demo.status("demo")["model"])
+
+
 class ExpansionApiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
@@ -139,6 +176,48 @@ class ExpansionApiTests(unittest.TestCase):
                 self.req(path, data)
             self.assertIn(e.exception.code, (400, 404))
             e.exception.close()
+
+    def test_validation_requires_a_sufficient_center_and_fixed_layout(self):
+        for query in ("?validate=1", "?validate=yes", "?validate=1&validate=0",
+                      "?validate=1&direction=right", "?validate=1&scale=4"):
+            raw = self.raw if query == "?validate=1" else encoded(np.zeros((128, 128, 3), np.uint8))
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.req(query, raw)
+            self.assertEqual(e.exception.code, 400)
+            e.exception.close()
+
+    @patch("torch.cuda.is_available", return_value=False)
+    @patch("training.expand.STEPS", 6)
+    def test_held_out_truth_changes_only_scores(self, _):
+        a = np.zeros((131, 173, 3), np.uint8)
+        b = np.full_like(a, 255)
+        a[33:98, 43:129] = b[33:98, 43:129] = sample()[:65, :86]
+        def verify(truth):
+            job = self.wait(self.req("?validate=1&seed=2", encoded(truth)))
+            self.assertEqual(job["stage"], "done")
+            self.assertTrue(job["validation"])
+            self.assertEqual(job["size"], [86, 65])
+            base = self.base + "/" + job["id"]
+            with urllib.request.urlopen(base+"/original.png") as original:
+                self.assertTrue(np.array_equal(decode(original.read()), truth))
+            with urllib.request.urlopen(base+"/export") as export:
+                self.assertIn("validation_2.png", export.headers["Content-Disposition"])
+                result = decode(export.read())
+            self.assertEqual(result.shape, a.shape)
+            self.assertTrue(np.array_equal(result[33:98, 43:129], sample()[:65, :86]))
+            self.assertEqual(job["scores"], evaluate(truth, *split_center(truth), result))
+            return job, result
+        first, one = verify(a)
+        second, two = verify(b)
+        self.assertFalse(first["cached"])
+        self.assertTrue(second["cached"])
+        self.assertEqual(first["model"], second["model"])
+        self.assertEqual(first["loss"], second["loss"])
+        self.assertTrue(np.array_equal(one, two))
+        self.assertNotEqual(first["scores"], second["scores"])
+        normal = self.wait(self.req("?seed=2", encoded(a)))
+        self.assertNotEqual(first["model"], normal["model"])
+        self.assertNotIn("scores", normal)
 
     def test_busy_and_cancel(self):
         started, resume = threading.Event(), threading.Event()

@@ -1,0 +1,123 @@
+"use strict";
+
+const validationView = (() => {
+  const get = id => document.getElementById(id);
+  const layer = get("validationLayer");
+  const methods = [["tile", "直接平铺"], ["mirror", "镜像扩充"], ["ai", "AI 扩充"]];
+  const fields = ["mae", "color", "gradient", "seam", "repeat"];
+  const captions = {
+    mask: "仅中心用于训练。斜线区域保留到生成后评分。",
+    split: "拖动滑块查看同一位置。虚线内为训练区，中心像素已校验。",
+    ai: "AI 还原的整张地图，导出 PNG 不含标记。",
+    error: "深绿表示误差小，亮黄表示误差大。灰色中心不计分，外围像素误差达到 100 时最亮。"
+  };
+  let mode = "split";
+
+  function geometry([width, height]) {
+    const w = Math.floor(width / 2), h = Math.floor(height / 2);
+    return {width, height, left:Math.floor((width-w)/2), top:Math.floor((height-h)/2), w, h};
+  }
+
+  function slide() {
+    const x = get("splitPosition").value;
+    layer.style.clipPath = "inset(0 " + (100-x) + "% 0 0)";
+    get("divider").style.left = x + "%";
+  }
+  get("splitPosition").oninput = slide;
+
+  function paint(view, p) {
+    layer.width = p.width;
+    layer.height = p.height;
+    const ctx = layer.getContext("2d", {willReadFrequently:true});
+    const {left, top, w, h} = p;
+    layer.style.clipPath = "";
+    if (view === "mask") {
+      ctx.drawImage(get("source"), left,top,w,h, left,top,w,h);
+      return;
+    }
+    ctx.drawImage(get("source"), 0, 0);
+    if (view === "split") {
+      slide();
+      return;
+    }
+    const truth = ctx.getImageData(0, 0, p.width, p.height);
+    ctx.drawImage(get("result"), 0, 0);
+    const pixels = ctx.getImageData(0, 0, p.width, p.height).data;
+    const data = truth.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const value = Math.min(1, (Math.abs(data[i]-pixels[i]) + Math.abs(data[i+1]-pixels[i+1]) +
+        Math.abs(data[i+2]-pixels[i+2])) / 300);
+      data[i] = 17 + 238*value;
+      data[i+1] = 49 + 180*value;
+      data[i+2] = 46 + 79*value;
+    }
+    ctx.putImageData(truth, 0, 0);
+    ctx.fillStyle = "#d3d4ce";
+    ctx.fillRect(left, top, w, h);
+  }
+
+  function report(job) {
+    const {scores, seed, size, plan} = job;
+    const groups = scores.methods;
+    get("reportContext").textContent = "种子 " + seed + " · 仅评估外围 " +
+      scores.pixels.toLocaleString("zh-CN") + " 个像素 · 原图外围重复率 " + scores.reference_repeat.toFixed(2) + "%";
+    const rows = get("scoreRows");
+    rows.replaceChildren();
+    for (const [key, name] of methods) {
+      const row = rows.insertRow();
+      const label = document.createElement("th");
+      label.scope = "row";
+      label.textContent = name;
+      row.append(label);
+      for (const field of fields) {
+        const cell = row.insertCell();
+        const value = groups[key][field];
+        cell.textContent = value.toFixed(4);
+        cell.classList.toggle("lowest", value === Math.min(...methods.map(([id]) => groups[id][field])));
+      }
+    }
+    get("saveScores").onclick = () => {
+      const table = [["方法","种子","原图宽","原图高","训练宽","训练高","外围像素数","原图外围重复率(%)",
+        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)"]];
+      for (const [id, name] of methods) {
+        table.push([name, seed, plan.width, plan.height, ...size, scores.pixels, scores.reference_repeat,
+          ...fields.map(field => groups[id][field])]);
+      }
+      const csv = "\ufeff" + table.map(row => row.join(",")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+      a.download = "ground_validation_" + seed + ".csv";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    };
+  }
+
+  function draw(enabled, p, job) {
+    const view = job ? mode : "mask";
+    const split = enabled && view === "split";
+    get("validationReport").hidden = !enabled || !job;
+    get("splitControl").hidden = get("divider").hidden = !split;
+    layer.hidden = !enabled || view === "ai";
+    get("world").classList.toggle("validating", enabled);
+    if (!enabled) return;
+    for (const b of document.querySelectorAll("[data-validation-view]")) {
+      b.disabled = !job && b.dataset.validationView !== "mask";
+      b.setAttribute("aria-pressed", String(b.dataset.validationView === view));
+    }
+    get("result").hidden = !split && view !== "ai";
+    get("source").hidden = true;
+    get("original").hidden = view === "ai";
+    get("originalLabel").hidden = split;
+    get("details").textContent = captions[view];
+    if (!layer.hidden) paint(view, p);
+    if (job) report(job);
+  }
+
+  function reset() {
+    mode = "split";
+    get("splitPosition").value = 50;
+  }
+  return {geometry, draw, reset, select(value) { mode = value; }};
+})();
