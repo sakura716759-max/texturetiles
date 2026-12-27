@@ -43,6 +43,8 @@ def main():
             raise ValueError(f"{mode} 权重与评估记录不符")
     files = set()
     patterns = INCLUDE + (("models/gravel_sr4.pt",) if args.hd else ())
+    if args.expand:
+        patterns += ("report/小组实验报告-PR6.docx", "presentation/小组答辩-PR6.pptx")
     if args.grass:
         patterns += ("models/grass_zeros.pt", "models/grass_circular.pt", "experiments/training/grass/*")
         if args.hd:
@@ -56,7 +58,7 @@ def main():
     if args.grass:
         dest = ROOT / ("TextureTiles-草地与碎石高清版.zip" if args.hd else "TextureTiles-草地与碎石原版.zip")
     if args.expand:
-        dest = ROOT / "TextureTiles-地图扩充版.zip"
+        dest = ROOT / "TextureTiles-PR6-地图扩充版.zip"
     with ZipFile(dest, "w", ZIP_DEFLATED) as archive:
         for f in sorted(files):
             archive.write(f, Path("TextureTiles") / f.relative_to(ROOT))

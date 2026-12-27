@@ -82,11 +82,13 @@ const validationView = (() => {
     }
     get("saveScores").onclick = () => {
       const table = [["方法","种子","原图宽","原图高","训练宽","训练高","外围像素数","原图外围重复率(%)",
-        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)","重复检测","模型版本","第三组策略","像素风保色"]];
+        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)","重复检测","模型版本","第三组策略","像素风保色",
+        "已知区道路拟合IoU","道路宽度(px)"]];
       for (const [id, name] of labels) {
         table.push([name, geometric ? "" : seed, plan.width, plan.height, ...size, scores.pixels, scores.reference_repeat,
           ...fields.map(field => groups[id][field]), detector, geometric ? "未训练" : job.model_version ?? "ground-fill-v1",
-          job.strategy ?? "texture", job.pixel ? "开启" : "关闭"]);
+          job.strategy ?? "texture", job.pixel ? "开启" : "关闭",
+          id === "ai" ? job.fit_iou ?? "" : "", id === "ai" ? job.band_width ?? "" : ""]);
       }
       const csv = "\ufeff" + table.map(row => row.join(",")).join("\r\n");
       const a = document.createElement("a");

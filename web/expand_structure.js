@@ -1,15 +1,16 @@
 "use strict";
 
-// The two local fixtures have known continuations, so users can verify alignment
+// The local fixtures have known continuations, so users can verify alignment
 // without uploading private images or downloading third-party assets.
 const structureOptions = (() => {
   function geometric(job) {
-    return job?.strategy === "periodic" || job?.strategy === "linear";
+    return ["periodic", "linear", "road"].includes(job?.strategy);
   }
 
   function label(job) {
     if (job.strategy === "periodic") return "砖格周期 " + job.period.join(" × ");
     if (job.strategy === "linear") return "直线步长 (" + job.vector.join(", ") + ")";
+    if (job.strategy === "road") return "带噪直路 · 宽 " + job.band_width + " px";
     return job.mode === "structure" ? "未检出规则结构 · AI 纹理" : "AI 纹理";
   }
 
@@ -34,6 +35,25 @@ const structureOptions = (() => {
           ctx.fillRect(x, y-1, 1, 3);
         }
       }
+    } else if (type === "noisy") {
+      const frame = ctx.createImageData(c.width, c.height);
+      let seed = 42;
+      function grain() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return (seed >>> 27) - 16;
+      }
+      for (let y = 0; y < c.height; y++) {
+        for (let x = 0; x < c.width; x++) {
+          const path = Math.abs(3*y + x - 496) <= 43;
+          const delta = grain() + grain();
+          const i = 4*(y*c.width + x);
+          frame.data[i] = (path ? 202 : 75) + delta;
+          frame.data[i+1] = (path ? 169 : 114) + delta;
+          frame.data[i+2] = (path ? 110 : 65) + delta;
+          frame.data[i+3] = 255;
+        }
+      }
+      ctx.putImageData(frame, 0, 0);
     } else {
       ctx.fillStyle = "#523c34";
       ctx.fillRect(0, 0, c.width, c.height);

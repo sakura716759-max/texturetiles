@@ -8,6 +8,9 @@
 |---|---|---|
 | `app.py`、`src/server.py` | 本地 HTTP 服务、静态资源、生成与导出接口 | 是 |
 | `web/` | 原生浏览器界面与按钮自测页 | 是 |
+| `src/expansion_jobs.py`、`src/expansion.py`、`training/expand.py` | 管理地图扩充任务、保护原图、训练和复用单图纹理模型 | 地图扩充时 |
+| `src/structure.py`、`src/road.py` | 依次检测平铺周期、带噪直路和整数平移，失败时由任务管理器调用纹理模型 | 结构延续时 |
+| `src/expansion_validation.py` | 留出外围，按相同区域给平铺、镜像和本次扩图评分 | 自我验证时 |
 | `src/inference.py` | 统一生成接口、缓存、默认后端状态与占位回退 | 是 |
 | `src/a_model.py`、`src/generator.py` | 当前界面默认的 B 整合版碎石灰度生成器 | 是 |
 | `src/texture_ops.py`、`src/seam_metrics.py` | 平铺、接缝居中、保存 PNG、接缝指标 | 是 |
