@@ -237,7 +237,21 @@
               q("#compareMaps").click();
               check("B-46", "带噪路对照中标明路宽与实际算法", q("#compareInfo").textContent.includes("带噪直路") &&
                 q('[data-method="ai"] h2').textContent === "结构延续");
+              q("#backToMap").click();
             }
+          }
+          for (const [id, name, n] of [["curve","弯道",47],["junction","丁字路口",49]]) {
+            q("#"+id).click();
+            const ready = await waitFor(() => q("#filename").textContent.includes(name) && !q("#start").disabled, 5000);
+            if (ready) q("#start").click();
+            const done = ready && await waitFor(() => !q("#validationReport").hidden && !q("#compareMaps").disabled, 15000);
+            check("B-"+n, name+"按结构还原，隐藏训练曲线", done && q("#lossPanel").hidden &&
+              q("#tag").textContent.includes(name) && q("#trainingNote").textContent.includes("拟合度"));
+            if (!done) break;
+            q("#compareMaps").click();
+            check("B-"+(n+1), name+"对照标明实际策略", q("#compareInfo").textContent.includes(name) &&
+              q('[data-method="ai"] h2').textContent === "结构延续");
+            q("#backToMap").click();
           }
         }
       }

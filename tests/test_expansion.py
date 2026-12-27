@@ -200,11 +200,49 @@ class StructureTests(unittest.TestCase):
             expected = np.abs(3*(yy-plan.top) + (xx-plan.left) - 268) <= 28
             self.assertTrue(np.array_equal(result[:, :, 0] < 105, expected))
 
-    def test_noisy_curves_junctions_and_scattered_marks_rejected(self):
+    def test_unsupported_shapes_and_scattered_marks_rejected(self):
         y, x = np.indices((128, 128)) - 64
-        for band in (np.abs(y-x**2/180+26) <= 8, (np.abs(y) < 9) | (np.abs(x) < 6),
+        for band in (np.abs(y - 15*np.sin(x/12)) <= 8, (np.abs(y) < 9) | (np.abs(x-y) < 6),
                      (np.abs(y) <= 7) & (np.abs(x) < 44), np.random.default_rng(9).random(x.shape) < .18):
             self.assertIsNone(continue_structure(noisy_road(band), layout((128, 128), "all", 2)))
+
+    def test_clean_and_noisy_bends_both_axes(self):
+        y, x = np.indices((256, 256)) - 128
+        for sign in (-1, 1):
+            mask = np.abs(y - sign*(x**2/180-26)) <= 8
+            for axis, band in (("x", mask), ("y", mask.T)):
+                plain = np.repeat(np.where(band, 210, 45).astype(np.uint8)[..., None], 3, axis=2)
+                for truth in (plain, noisy_road(band)):
+                    center, plan = split_center(truth)
+                    result, info = continue_structure(center, plan)
+                    self.assertEqual((info["strategy"], info["axis"]), ("curve", axis))
+                    self.assertTrue(np.array_equal(result[64:192, 64:192], center))
+                    self.assertTrue(np.isin(result.view("V3"), center.view("V3")).all())
+                    outer = np.ones(band.shape, dtype=bool)
+                    outer[64:192, 64:192] = False
+                    actual = result[..., 0] > 128 if truth is plain else result[..., 0] < 105
+                    self.assertGreater(((actual & band) & outer).sum()/((actual | band) & outer).sum(), .92)
+
+    def test_three_and_four_arm_intersections(self):
+        y, x = np.indices((256, 256)) - 128
+        for leg in (y >= 0, np.ones_like(x, bool)):
+            shape = (np.abs(y) < 9) | ((np.abs(x) < 6) & leg)
+            for i in range(4):
+                band = np.rot90(shape, i)
+                center, plan = split_center(noisy_road(band))
+                result, info = continue_structure(center, plan)
+                self.assertEqual((info["strategy"], info["arms"]), ("junction", 4 if leg.all() else 3))
+                self.assertTrue(np.array_equal(result[..., 0] < 105, band))
+
+    def test_curve_directional_expansion_and_determinism(self):
+        y, x = np.indices((109, 153))
+        src = noisy_road(np.abs(y - 43 - (x-72)**2/200) < 8)
+        for direction in ("all", "up", "down", "left", "right"):
+            plan = layout((153, 109), direction, 4)
+            result, info = continue_structure(src, plan)
+            self.assertEqual(info["strategy"], "curve")
+            self.assertTrue(np.array_equal(result, continue_structure(src, plan)[0]))
+            self.assertTrue(np.array_equal(src, result[plan.top:plan.top+109, plan.left:plan.left+153]))
 
     def test_straight_bands_from_center_only(self):
         y, x = np.indices((256, 256)) - 128
@@ -403,6 +441,21 @@ class ExpansionApiTests(unittest.TestCase):
                     results.append(decode(response.read()))
         self.assertTrue(np.array_equal(*results))
         self.assertTrue(np.array_equal(results[0][..., 0] < 105, truth[..., 0] < 105))
+
+    def test_curve_and_junction_ignore_held_out_pixels(self):
+        y, x = np.indices((224, 320))
+        for expected, band in (("curve", np.abs(y-86-(x-158)**2/240) <= 11),
+                               ("junction", (np.abs(y-105) <= 12) | ((y>105) & (np.abs(x-170) <= 10)))):
+            truth = noisy_road(band)
+            other = 255 - truth
+            other[56:168, 80:240] = truth[56:168, 80:240]
+            with patch("training.expand.learn", side_effect=AssertionError("unexpected training")):
+                jobs = [self.wait(self.req("?mode=structure&validate=1", encoded(a))) for a in (truth, other)]
+            for job in jobs:
+                self.assertEqual(job["strategy"], expected)
+                self.assertGreaterEqual(job["fit_iou"], .96)
+                self.assertEqual(job["loss"], [])
+            self.assertEqual(*[(Path(self.tmp.name)/j["id"]/"map.png").read_bytes() for j in jobs])
 
     @patch("torch.cuda.is_available", return_value=False)
     @patch("training.expand.STEPS", 4)

@@ -1,4 +1,4 @@
-"""Continue a single, nearly straight band across noisy two-tone terrain."""
+"""Conservative shape fitting on two-tone terrain, using known pixels only."""
 from fractions import Fraction
 
 import numpy as np
@@ -22,9 +22,9 @@ def _segment(source, sample):
     axis = means[0] - means[1]
     separation = np.linalg.norm(axis)
     scatter = max(np.linalg.norm(colors[g].std(axis=0)) for g in (group, ~group))
-    if separation < max(32, 4 * scatter) or scatter < 1:
+    if separation < max(32, 4 * scatter):
         return None
-    return source @ axis > ((means[0] + means[1]) / 2) @ axis
+    return source @ axis > ((means[0] + means[1]) / 2) @ axis, scatter >= 1
 
 
 def _fit(mask):
@@ -64,11 +64,7 @@ def _fit(mask):
     return dx, dy, lo, hi, float(iou)
 
 
-def continue_road(source, sample, plan):
-    """Return None for uncertain fits. Use only source colors on both sides."""
-    mask = _segment(source, sample)
-    if mask is None:
-        return None
+def _straight(mask):
     fit = _fit(mask)
     if fit:
         dx, dy, lo, hi, score = fit
@@ -79,9 +75,96 @@ def continue_road(source, sample, plan):
         dy, dx, a, b, score = fit
         lo, hi = -b, -a
 
+    def band(x, y):
+        q = dx*y - dy*x
+        return (q >= lo) & (q <= hi)
+
+    return band, dict(strategy="road", vector=[dx, dy], fit_iou=round(score, 4),
+                      band_width=round(float((hi-lo+1) / np.hypot(dx, dy)), 2))
+
+
+def _curve(mask, vertical=False):
+    """Only extrapolate bends with a single continuous run per cross section."""
+    a = mask.T if vertical else mask
+    h, w = a.shape
+    first = a.argmax(axis=0)
+    last = h - 1 - a[::-1].argmax(axis=0)
+    widths = last - first + 1
+    width = float(np.median(widths))
+    if not 4 <= width <= .4*h:
+        return None
+    good = ((first > 0) & (last < h-1) & (np.abs(widths - width) <= 1)
+            & (a.sum(axis=0) == widths))
+    if good.mean() < .95 or not (good[0] and good[-1]):
+        return None
+    # Work in normalized coordinates. A nearly straight road or a sharp
+    # corner gives too little evidence for quadratic extrapolation.
+    centers = (first + last) / 2
+    t = np.linspace(-1., 1., w)
+    k, m, b = np.polyfit(t[good], centers[good], 2)
+    error = np.abs(centers - (k*t*t + m*t + b))
+    if (abs(k) < 2 or (2*abs(k) + abs(m))*2/(w-1) > 1.6
+            or error[good].max() > .9 or np.std(error[good]) > .3):
+        return None
+    # Limit growth outside the observation window. Far beyond either
+    # endpoint follow the tangent instead of diverging quadratically.
+    def band(x, y):
+        along, across = (y, x) if vertical else (x, y)
+        u = along*2./(w-1) - 1
+        v = np.clip(u, -2., 2.)
+        center = k*v*v + m*v + b + (u-v)*(2*k*v + m)
+        return np.abs(across-center) <= width/2
+
+    return band, dict(strategy="curve", axis="y" if vertical else "x",
+                      band_width=width)
+
+
+def _junction(mask):
+    """Test for an axis-aligned T or cross using the four visible exits."""
+    def arm(edge):
+        ids = np.flatnonzero(edge.sum(axis=0) >= 2)
+        if (not 3 <= len(ids) <= .35*edge.shape[1] or ids[0] < 3
+                or ids[-1] >= edge.shape[1]-3 or ids[-1]-ids[0]+1 != len(ids)):
+            return None
+        return int(ids[0]), int(ids[-1])
+
+    top, bottom = arm(mask[:3]), arm(mask[-3:])
+    left, right = arm(mask.T[:3]), arm(mask.T[-3:])
+    count = sum(a is not None for a in (top, bottom, left, right))
+    if count < 3 or (top and bottom and top != bottom) or (left and right and left != right):
+        return None
+    x0, x1 = top or bottom
+    y0, y1 = left or right
+
+    def band(x, y):
+        row = (y >= y0) & (y <= y1)
+        col = (x >= x0) & (x <= x1)
+        horizontal = row & ((x >= x0) if not left else (x <= x1) if not right else True)
+        vertical = col & ((y >= y0) if not top else (y <= y1) if not bottom else True)
+        return horizontal | vertical
+
+    return band, dict(strategy="junction", arms=count, widths=[x1-x0+1, y1-y0+1])
+
+
+def continue_road(source, sample, plan):
+    """Reject ambiguous fits before painting the requested canvas."""
+    segmented = _segment(source, sample)
+    if segmented is None:
+        return None
+    mask, noisy = segmented
+    # Preserve integer translation of clean, straight pixel art.
+    fit = _straight(mask) if noisy else None
+    fit = fit or _junction(mask) or _curve(mask) or _curve(mask, vertical=True)
+    if fit is None:
+        return None
+    band, metadata = fit
     h, w = mask.shape
-    signed = dx*np.arange(h)[:, None] - dy*np.arange(w)
-    known = (signed >= lo) & (signed <= hi)
+    known = band(np.arange(w), np.arange(h)[:, None])
+    if metadata["strategy"] != "road":
+        iou = float((known & mask).sum() / (known | mask).sum())
+        if iou < .96:
+            return None
+        metadata["fit_iou"] = round(iou, 4)
     # Sample genuine RGB triplets inside each class. Exclude segmentation
     # outliers so that a stray bright pixel cannot become a new marking.
     pools = [source[~known & ~mask], source[known & mask]]
@@ -91,9 +174,7 @@ def continue_road(source, sample, plan):
     for start in range(0, plan.height, 128):
         block = result[start:start+128]
         y = np.arange(start, start+len(block))[:, None] - plan.top
-        q = dx*y - dy*x
-        band = (q >= lo) & (q <= hi)
-        for region, pool in zip((~band, band), pools):
+        road = band(x, y)
+        for region, pool in zip((~road, road), pools):
             block[region] = pool[rng.integers(len(pool), size=region.sum())]
-    return result, dict(strategy="road", vector=[dx, dy], fit_iou=round(score, 4),
-                        band_width=round(float((hi-lo+1) / np.hypot(dx, dy)), 2))
+    return result, metadata
