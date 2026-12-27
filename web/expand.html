@@ -34,7 +34,7 @@
             </div>
             <div class="row">
               <h2>地面样本</h2>
-              <span class="samples">示例 <button type="button" id="grass">草地</button><button type="button" id="gravel">碎石</button></span>
+              <span class="samples">示例 <button type="button" id="grass">草地</button><button type="button" id="gravel">碎石</button><button type="button" id="road">道路</button><button type="button" id="brick">砖墙</button></span>
             </div>
             <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
             <button type="button" id="upload">
@@ -43,6 +43,15 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
             </button>
             <p class="help">可拖放 PNG、JPG、WebP，最大 12 MB。建议截取光照均匀、没有道具的地面。</p>
+            <div class="row style-bar">
+              <h3 id="styleTitle">扩图方式</h3>
+              <label><input type="checkbox" id="pixel"> 像素风保色</label>
+            </div>
+            <div class="options" role="group" aria-labelledby="styleTitle">
+              <button type="button" data-method-mode="texture" aria-pressed="true">自然纹理</button>
+              <button type="button" data-method-mode="structure" aria-pressed="false">结构延续</button>
+            </div>
+            <p class="help" id="styleNote"></p>
             <section id="validationIntro" hidden>
               <h3>留出外围，检验还原效果</h3>
               <p class="help">只用中心区域训练和选块。完成扩图后，再用真实外围检验三种方法。原图宽高均需至少 128 像素。</p>
@@ -78,7 +87,7 @@
           <button type="button" id="cancel" class="button button-export" hidden>取消任务</button>
         </form>
         <section class="sheet telemetry">
-          <div class="row"><h2>训练记录</h2><span id="device"></span></div>
+          <div class="row"><h2>任务记录</h2><span id="device"></span></div>
           <div class="row status"><span id="stage" role="status">等待图片</span><span id="percent"></span></div>
           <progress id="progress" value="0" max="1" aria-label="总体进度"></progress>
           <div id="lossPanel" hidden>
@@ -114,7 +123,7 @@
         </div>
         <div id="board">
           <div id="world">
-            <img id="result" alt="AI 扩充后的地面地图" hidden>
+            <img id="result" alt="扩充后的地面地图" hidden>
             <canvas id="validationLayer" role="img" aria-label="自我验证视图" hidden></canvas>
             <div id="divider" hidden></div>
             <div id="original"><img id="source" alt="扩充前的地面样本"><span id="originalLabel">原图</span></div>
@@ -123,7 +132,7 @@
         <div class="row" id="splitControl" hidden>
           <span>真实原图</span>
           <input type="range" min="0" max="100" value="50" id="splitPosition" aria-label="原图占比，拖到最右侧查看完整原图">
-          <span>AI 还原</span>
+          <span id="predictionLabel">AI 还原</span>
         </div>
         <div class="row export-row">
           <div><strong id="summary"></strong><p id="details" class="help"></p></div>
@@ -203,9 +212,10 @@
         </dl>
       </article>
     </template>
-    <p class="footnote">扩充模型从单张图学习纹理，用原图边缘引导新区域。适合草地、碎石、沙土等连续地面，暂不推断道路走向和房间布局。草地示例取自 ambientCG Grass 004（CC0）。</p>
+    <p class="footnote">自然纹理适合草地、碎石等连续地面。结构延续适合直路和规则砖缝，无法推断转弯、岔路或房间布局。草地取自 ambientCG Grass 004（CC0），道路和砖墙为程序绘制的测试图。</p>
   </main>
 </div>
+<script src="/static/expand_structure.js"></script>
 <script src="/static/expand_compare.js"></script>
 <script src="/static/expand_validation.js"></script>
 <script src="/static/expand.js"></script>

@@ -8,7 +8,7 @@ const validationView = (() => {
   const captions = {
     mask: "仅中心用于训练。斜线区域保留到生成后评分。",
     split: "拖动滑块查看同一位置。虚线内为训练区，中心像素已校验。",
-    ai: "AI 还原的整张地图，导出 PNG 不含标记。",
+    ai: "还原后的整张地图，导出 PNG 不含标记。",
     error: "深绿表示误差小，亮黄表示误差大。灰色中心不计分，外围像素误差达到 100 时最亮。"
   };
   let mode = "split";
@@ -59,12 +59,15 @@ const validationView = (() => {
   function report(job) {
     const {scores, seed, size, plan} = job;
     const groups = scores.methods;
+    const geometric = structureOptions.geometric(job);
+    const labels = methods.map(([key, name]) =>
+      [key, key === "ai" && geometric ? "结构延续" : name]);
     const detector = scores.repeat_method === "sliding-8-v2" ? "逐像素滑窗" : "旧版固定网格";
-    get("reportContext").textContent = "种子 " + seed + " · 仅评估外围 " +
+    get("reportContext").textContent = (geometric ? "几何延续" : "种子 " + seed) + " · 仅评估外围 " +
       scores.pixels.toLocaleString("zh-CN") + " 个像素 · 原图外围重复率 " + scores.reference_repeat.toFixed(2) + "% · " + detector;
     const rows = get("scoreRows");
     rows.replaceChildren();
-    for (const [key, name] of methods) {
+    for (const [key, name] of labels) {
       const row = rows.insertRow();
       const label = document.createElement("th");
       label.scope = "row";
@@ -79,15 +82,16 @@ const validationView = (() => {
     }
     get("saveScores").onclick = () => {
       const table = [["方法","种子","原图宽","原图高","训练宽","训练高","外围像素数","原图外围重复率(%)",
-        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)","重复检测","模型版本"]];
-      for (const [id, name] of methods) {
-        table.push([name, seed, plan.width, plan.height, ...size, scores.pixels, scores.reference_repeat,
-          ...fields.map(field => groups[id][field]), detector, job.model_version ?? "ground-fill-v1"]);
+        "像素误差","颜色分布差","梯度误差","接缝差","重复率差(百分点)","重复检测","模型版本","第三组策略","像素风保色"]];
+      for (const [id, name] of labels) {
+        table.push([name, geometric ? "" : seed, plan.width, plan.height, ...size, scores.pixels, scores.reference_repeat,
+          ...fields.map(field => groups[id][field]), detector, geometric ? "未训练" : job.model_version ?? "ground-fill-v1",
+          job.strategy ?? "texture", job.pixel ? "开启" : "关闭"]);
       }
       const csv = "\ufeff" + table.map(row => row.join(",")).join("\r\n");
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
-      a.download = "ground_validation_" + seed + ".csv";
+      a.download = "ground_validation_" + seed + "_" + (job.strategy ?? "texture") + (job.pixel ? "_pixel" : "") + ".csv";
       document.body.append(a);
       a.click();
       a.remove();

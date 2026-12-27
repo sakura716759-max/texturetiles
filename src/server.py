@@ -251,6 +251,9 @@ class TextureHandler(BaseHTTPRequestHandler):
                     name = f'ground_{state["direction"]}_{state["scale"]}x_{state["seed"]}.png'
                     if state.get("validation"):
                         name = f'ground_validation_{state["seed"]}.png'
+                    flags = ("_structure" if state.get("mode") == "structure" else "") + (
+                        "_pixel" if state.get("pixel") else "")
+                    name = name.removesuffix(".png") + flags + ".png"
                     self.send_file(jobs.folder(job) / "map.png",
                                    f'attachment; filename="{name}"' if item == "export" else None)
                 else:
@@ -313,20 +316,32 @@ class TextureHandler(BaseHTTPRequestHandler):
             return
         if path != "/api/expand":
             raise ValueError("无效的扩图接口。")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise ValueError("图片长度无效。") from exc
+        if not 0 < length <= MAX_BYTES:
+            raise ValueError("请选择 12 MB 以内的地面图片。")
+        # Consume the bounded upload before returning query errors. Closing a
+        # socket with unread input can reset it on Windows and hide the 400.
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError("图片上传不完整。")
         params = parse_qs(query, keep_blank_values=True)
         try:
             scale = int(params.get("scale", ["2"])[0])
             seed = int(params.get("seed", [config.DEFAULT_SEED])[0])
-            length = int(self.headers.get("Content-Length", "0"))
         except ValueError as exc:
             raise ValueError("倍数和种子需为整数。") from exc
-        if not 0 < length <= MAX_BYTES:
-            raise ValueError("请选择 12 MB 以内的地面图片。")
         validate = params.get("validate", ["0"])
         if validate not in (["0"], ["1"]):
             raise ValueError("validate 需为 0 或 1。")
-        state = jobs.submit(self.rfile.read(length), params.get("direction", ["all"])[0], scale, seed,
-                            validate=validate == ["1"])
+        mode = params.get("mode", ["texture"])
+        pixel = params.get("pixel", ["0"])
+        if len(mode) != 1 or pixel not in (["0"], ["1"]):
+            raise ValueError("mode 只能提供一次，pixel 需为 0 或 1。")
+        state = jobs.submit(raw, params.get("direction", ["all"])[0], scale, seed,
+                            validate=validate == ["1"], mode=mode[0], pixel=pixel == ["1"])
         self.send_json({"ok": True, **state}, HTTPStatus.ACCEPTED)
 
     def serve_under(self, root: Path, relative: str) -> None:

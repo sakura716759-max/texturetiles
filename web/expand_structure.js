@@ -1,0 +1,59 @@
+"use strict";
+
+// The two local fixtures have known continuations, so users can verify alignment
+// without uploading private images or downloading third-party assets.
+const structureOptions = (() => {
+  function geometric(job) {
+    return job?.strategy === "periodic" || job?.strategy === "linear";
+  }
+
+  function label(job) {
+    if (job.strategy === "periodic") return "砖格周期 " + job.period.join(" × ");
+    if (job.strategy === "linear") return "直线步长 (" + job.vector.join(", ") + ")";
+    return job.mode === "structure" ? "未检出规则结构 · AI 纹理" : "AI 纹理";
+  }
+
+  function sample(type) {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 224;
+    const ctx = c.getContext("2d");
+    if (type === "road") {
+      // Integer slope vector (2,1), dashed divider with an eight-pixel period.
+      for (let x = 0; x < c.width; x++) {
+        const y = 32 + Math.floor(x/2);
+        ctx.fillStyle = "#829560";
+        ctx.fillRect(x, 0, 1, c.height);
+        for (const [half, color] of [[26,"#677946"],[23,"#c1ae84"],[20,"#55595d"],
+                                      [18,"#ebe1bf"],[16,"#62676a"]]) {
+          ctx.fillStyle = color;
+          ctx.fillRect(x, y-half, 1, half*2+1);
+        }
+        if (x%8 < 5) {
+          ctx.fillStyle = "#f0be67";
+          ctx.fillRect(x, y-1, 1, 3);
+        }
+      }
+    } else {
+      ctx.fillStyle = "#523c34";
+      ctx.fillRect(0, 0, c.width, c.height);
+      for (let y = 0; y < c.height; y += 18) {
+        for (let x = y%36 ? -18 : 0; x < c.width; x += 36) {
+          ctx.fillStyle = "#954f3b";
+          ctx.fillRect(x+1,y+1,34,16);
+          ctx.fillStyle = y%36 ? "#c57451" : "#b96145";
+          ctx.fillRect(x+2,y+2,32,13);
+          ctx.fillStyle = "#e39868";
+          ctx.fillRect(x+2,y+2,32,2);
+          ctx.fillRect(x+2,y+4,2,10);
+          ctx.fillStyle = "#a4533c";
+          ctx.fillRect(x+21,y+10,8,2);
+          ctx.fillRect(x+18,y+11,3,2);
+        }
+      }
+    }
+    return new Promise((resolve, reject) => c.toBlob(
+      blob => blob ? resolve(blob) : reject(new Error("示例生成失败。")), "image/png"));
+  }
+  return {geometric, label, sample};
+})();

@@ -84,3 +84,17 @@ python -m src.data_prep --input data/reference/你的新图.jpg --output data/pr
 ## 6. 可选历史报告工具
 
 `requirements-tools.txt` 仅用于 `tools/` 中重新生成旧版 Word / PPT / Excel 材料；不安装也不影响应用、训练和自动化测试。历史快照的数字、占位说明与当前整合版不同，具体输入输出与覆盖风险见 [tools/README.md](../tools/README.md)。`tools/package_project.py` 只用标准库，但打包前要求本地默认权重与评估哈希匹配。
+
+## 7. 地图扩充参数
+
+将图像文件作为二进制请求体发送至 `POST /api/expand?direction=all&scale=2&seed=2026&mode=structure&pixel=1`，设置 `Content-Type: application/octet-stream`。追加 `&validate=1` 可留出外围进行验证，程序只用中心区域复原到原图尺寸。用响应中的 `id` 查询 `GET /api/expand/{id}`，完成后用 `GET /api/expand/{id}/export` 下载 PNG。
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `mode` | `texture` | `texture` 使用自然纹理模型。选 `structure` 时优先检测规则，匹配失败后仍用纹理模型。 |
+| `pixel` | `0` | 设为 `1` 时跳过纹理模型的混色修复，保证新增像素颜色来自解码后的已知 RGB 样本。 |
+| `validate` | `0` | 设为 `1` 时，三种方法都只使用中心区域。留出的外围只用于评分。 |
+
+任务记录中的 `mode` 表示请求选项，`strategy` 表示实际执行的方法。`periodic` 附带 `period=[横向周期, 纵向周期]`，`linear` 附带 `vector=[水平步长, 垂直步长]`，`texture` 表示使用纹理模型。前两种没有训练步骤。为兼容旧客户端，验证结果的第三组仍使用 `scores.methods.ai`，请结合 `strategy` 解读。旧任务缺少这些字段时按 `texture` 和未开启保色处理。
+
+`src/structure.py` 在每个轴上最多检查 256 像素的周期，且已知区域每个轴至少要有两个完整周期。直线检测使用各分量绝对值不超过 8 的整数位移，并复核更远处的匹配。阈值随样本对比度变化，RGB 平均绝对差上限为 8（0–255）。大周期、低对比度、透视或曲线图案不一定能匹配。
