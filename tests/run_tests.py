@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import sys
 import unittest
 from pathlib import Path
@@ -14,6 +15,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict", action="store_true", help="课程包验收时要求零跳过")
+    args = parser.parse_args()
     log_path = PROJECT_ROOT / "results" / "test_run_output.txt"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     suite = unittest.defaultTestLoader.discover(str(PROJECT_ROOT / "tests"), pattern="test_*.py")
@@ -29,7 +33,7 @@ def main() -> int:
         f"failures={len(result.failures)} errors={len(result.errors)}"
     )
     print(f"log: {log_path}")
-    return 0 if result.wasSuccessful() else 1
+    return 0 if result.wasSuccessful() and not (args.strict and result.skipped) else 1
 
 
 if __name__ == "__main__":

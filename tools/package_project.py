@@ -6,7 +6,13 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
+
+if __package__:
+    from .verify_delivery import COURSE, MANIFEST, REQUIRED, WEIGHTS, check_models
+else:
+    from verify_delivery import COURSE, MANIFEST, REQUIRED, WEIGHTS, check_models
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
@@ -34,7 +40,10 @@ def main():
     parser.add_argument("--hd", action="store_true", help="包含 4 倍超分辨率权重，另存高清演示包")
     parser.add_argument("--grass", action="store_true", help="另存包含碎石和草地两种材质的演示包")
     parser.add_argument("--expand", action="store_true", help="另存地图扩充版，包含草地和碎石高清权重")
+    parser.add_argument("--course", action="store_true", help="完整课程版，附八份权重、实验材料和校验清单")
     args = parser.parse_args()
+    if args.course:
+        args.expand = True
     if args.expand:
         args.grass = args.hd = True
     summary = json.loads((ROOT / "experiments/summary.json").read_text(encoding="utf-8"))
@@ -46,6 +55,8 @@ def main():
     patterns = INCLUDE + (("models/gravel_sr4.pt",) if args.hd else ())
     if args.expand:
         patterns += ("report/小组实验报告-PR6.docx", "presentation/小组答辩-PR6.pptx")
+    if args.course:
+        patterns += COURSE + WEIGHTS
     if args.grass:
         patterns += ("models/grass_zeros.pt", "models/grass_circular.pt", "experiments/training/grass/*")
         if args.hd:
@@ -60,13 +71,34 @@ def main():
         dest = ROOT / ("TextureTiles-草地与碎石高清版.zip" if args.hd else "TextureTiles-草地与碎石原版.zip")
     if args.expand:
         dest = ROOT / "TextureTiles-PR6-地图扩充版.zip"
-    with ZipFile(dest, "w", ZIP_DEFLATED) as archive:
-        for f in sorted(files):
-            archive.write(f, Path("TextureTiles") / f.relative_to(ROOT))
-    with ZipFile(dest) as archive:
-        if archive.testzip() is not None:
-            raise ValueError("压缩包校验失败")
-    print(f"{len(files)} files, {dest.stat().st_size} bytes")
+    if args.course:
+        dest = ROOT / "TextureTiles-PR9-课程完整版.zip"
+        check_models()
+    # A failed build must not destroy an earlier working package.
+    with TemporaryDirectory(dir=ROOT) as tmp:
+        candidate = Path(tmp) / dest.name
+        hashes = {}
+        with ZipFile(candidate, "w", ZIP_DEFLATED) as archive:
+            for f in sorted(files):
+                name = f.relative_to(ROOT).as_posix()
+                if not f.resolve().is_relative_to(ROOT):
+                    raise ValueError(f"文件位于项目外 {name}")
+                data = f.read_bytes()
+                if f.suffix == ".cmd":
+                    data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+                archive.writestr("TextureTiles/" + name, data)
+                hashes[name] = sha256(data).hexdigest()
+            if args.course:
+                if set(REQUIRED).difference(hashes):
+                    raise ValueError("缺少交付所需文件")
+                record = json.dumps({"format": 1, "files": hashes}, ensure_ascii=False, indent=2)
+                archive.writestr("TextureTiles/" + MANIFEST, record.encode("utf8"))
+        with ZipFile(candidate) as archive:
+            if archive.testzip() is not None:
+                raise ValueError("压缩包校验失败")
+            count = len(archive.namelist())
+        candidate.replace(dest)
+    print(f"{count} files, {dest.stat().st_size} bytes")
 
 
 if __name__ == "__main__":

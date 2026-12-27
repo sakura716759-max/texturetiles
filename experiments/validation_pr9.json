@@ -1,0 +1,51 @@
+{
+  "version": "PR9",
+  "environment": {
+    "os": "Windows",
+    "python": "3.13.0",
+    "torch": "2.8.0+cpu",
+    "torchvision": "0.23.0",
+    "numpy": "2.5.5",
+    "pillow": "13.0.0",
+    "fresh_virtual_environment": true
+  },
+  "python": {
+    "command": "python tests/run_tests.py --strict",
+    "passed": 86,
+    "skipped": 0,
+    "failed": 0,
+    "errors": 0
+  },
+  "browser": {
+    "path": "/static/browser_selftest.html",
+    "passed": 55,
+    "errors": 0,
+    "recorded_personal_ratings": false
+  },
+  "ratings": "No human ratings collected",
+  "independent_reference": {
+    "seed": 1234,
+    "steps_per_mode": 600,
+    "device": "cuda",
+    "purpose": "Retrained member A implementation for the optional tests. Historical reference images unchanged.",
+    "final_loss": {
+      "zeros": 0.22744259238243103,
+      "circular": 0.23794832825660706
+    }
+  },
+  "weights_sha256": {
+    "models/grass_zeros.pt": "5518cbd4db9707806fef2cd29f524ca72caca6b1272927fa04906810a0a1390d",
+    "models/grass_circular.pt": "681499db89873d8340571aca925ce76fb2657148252f26c0aaeae259f0128495",
+    "models/grass_sr4.pt": "9e8bb40e153a413b75b980775a524f495d4470664f6a63db863d85f218da374d",
+    "models/gravel_zeros.pt": "42bbc6fd0b62e8dcb1328241ae5823c5fb8b2b49d7f003f7594c7be84b915b2a",
+    "models/gravel_circular.pt": "6d07bb9f5b3710a6d2923ccc2d6948b1046321e2abc2fc89608903a72569c1c7",
+    "models/gravel_sr4.pt": "1e8df3966621d2fe6b0806de746ba29c91694e3dfc8411d16f6f3d0cfcbfd6ef",
+    "models/gravel/zeros.pt": "732ce5db002eacd262d04015e1a2556a2a90fc26916613b573a2392126d7b573",
+    "models/gravel/circular.pt": "235ba711e7334960d43c19bc2d86570a18778f700695448bdb43d13d5735a5c0"
+  },
+  "evidence": {
+    "curves_junctions": "experiments/shape_metrics.csv",
+    "texture_holdout": "experiments/holdout_metrics.csv",
+    "noisy_roads": "experiments/road_metrics.csv"
+  }
+}

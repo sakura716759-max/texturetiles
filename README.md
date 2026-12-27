@@ -3,6 +3,12 @@
 **基于卷积神经网络的可平铺游戏地表纹理生成系统**  
 人工智能导论自主实验第 4 题，支持灰色碎石、彩色草地和单图地图扩充。
 
+## 课程版快速入口
+
+演示请使用 `TextureTiles-PR9-课程完整版.zip`，首次安装步骤见[验收指南](docs/验收指南.md)。解压后双击 `验证交付.cmd` 核对文件、八份模型权重和完整测试，再用 `启动演示.cmd` 打开本机网页。已安装依赖时可离线使用。代码仓库和 GitHub 自动生成的源码包均不带权重。
+
+[实验报告](report/小组实验报告-PR9.docx) · [答辩稿](presentation/小组答辩-PR9.pptx) · [测试记录](experiments/validation_pr9.json) · [地图验证](http://127.0.0.1:8501/expand?validate=1) · [扩图盲评](http://127.0.0.1:8501/static/holdout.html)
+
 ## 项目信息
 
 | 项目 | 说明 |
@@ -12,7 +18,7 @@
 | 已发布版本 | `1.0.0`；`v1.0.0` 标签和 Release 保存的是早期课程交付快照 |
 | 参与分工 | 三人课程小组，按成员 A / B / C 分工；仓库由项目维护者统一维护 |
 | 核心能力 | 按种子生成 128 × 128 或 512 × 512 贴图，也可上传地面样本扩充地图。两种功能均支持三组对照与 PNG 导出 |
-| 当前边界 | 固定材质各使用一张 CC0 参考图。可扩充连续地面、延续规则直路和砖缝，无法推断弯道、岔路或房间布局。人工盲评尚未收集 |
+| 当前边界 | 固定材质各使用一张 CC0 参考图。支持连续地面、直路、平缓弯道、正交路口和砖格。斜交路口、遮挡和房间布局仍有限制。人工盲评尚未收集 |
 | 许可 | 参考纹理为 CC0，见[来源与许可](data/reference/CREDITS.md)；仓库代码的许可证尚未确定，见文末“仍需确认” |
 
 ## 目录结构
@@ -59,7 +65,7 @@ texturetiles/
 
 ## 获取代码、数据与权重
 
-- [完整提交包 v1.0.0](https://github.com/sakura716759-max/texturetiles/releases/download/v1.0.0/TextureTiles-v1.0.0.zip) 是早期课程交付快照，包含当时版本的源码、两套默认权重、实验结果、报告和演示文稿；最新整理后的源码以本仓库 `main` 分支为准。
+- [完整提交包 v1.0.0](https://github.com/sakura716759-max/texturetiles/releases/download/v1.0.0/TextureTiles-v1.0.0.zip) 是早期课程交付快照，包含当时版本的源码、两套默认权重、实验结果、报告和演示文稿。课程版代码见 `codex/course-delivery` 分支。
 - 已克隆仓库时，下载 [两套默认生成器权重](https://github.com/sakura716759-max/texturetiles/releases/download/v1.0.0/TextureTiles-models-v1.0.0.zip)，解压至项目根目录，使 `gravel_zeros.pt`、`gravel_circular.pt` 直接位于 `models/` 下。
 - [版本说明与 SHA-256](https://github.com/sakura716759-max/texturetiles/releases/tag/v1.0.0)。GitHub 自动生成的 Source code 压缩包不含权重；仓库按 `.gitignore` 约定也不提交 `.pt`。
 - 参考图、预处理图、实验表和报告已随 Git 提交。成员 A 的独立参考权重是另一组文件，同样不入库，见下文。
@@ -107,7 +113,7 @@ python -m venv .venv
 
 在[自我验证页](http://127.0.0.1:8501/expand?validate=1)点「道路」「带噪直路」或「砖墙」，页面会选中「结构延续」和「像素风保色」。点「开始自我验证」，再打开「三组对照」检查道路中线和砖缝能否跨过原图边界。也可在常规扩图中试用这三个示例。
 
-- 「结构延续」先查找横纵两个方向的重复周期，再依次尝试带噪直路拟合和直线整数平移。检测成功时按原图坐标延续图案，显示周期、路宽或步长。几何算法无需训练，不显示损失曲线，换种子也不会改变结果。未检测到规则时自动使用自然纹理模型。
+- 「结构延续」先查找横纵两个方向的重复周期，再依次尝试带噪直路、正交路口、平缓弯道和直线整数平移。检测成功时按原图坐标延续图案，显示周期、路宽或步长。几何算法无需训练，不显示损失曲线，换种子也不会改变结果。未检测到规则时自动使用自然纹理模型。
 - 「像素风保色」在两种模式下都可使用。纹理模型仍会预测边缘并帮助选块，随后跳过混色和接缝修复，新增像素只取自已知区域的 RGB 颜色。这样能保留色板，也可能使块与块之间的拼接更明显。几何算法本身就只取样本原色。
 - 「道路」和「砖墙」均为 320 × 224 的程序绘图。用中心 160 × 112 做验证，道路检测到步长 (8, 4)，砖墙检测到周期 36 × 36，两图的外围像素误差均为 0。这个结果只验证了两种规则的对齐。透视、弯道、岔路、遮挡及非周期图案可能导致误判或回退。
 
@@ -195,7 +201,7 @@ python -m venv .venv
 
 本机默认只监听 `127.0.0.1`。上传后解码的图片、任务状态和输出保存在 `results/expansions/<任务编号>/`，专属权重缓存在 `results/expansions/models/`。任务记录保留到本地手动清理，取消不会删除已保存的样本或已训练好的权重。含任务编号的地址可重新打开结果。打包工具不会收录这些私人文件。
 
-通过 `python tests/run_tests.py` 运行测试。可用 `python tools/build_expansion_demo.py` 重新生成公开草地示例，备齐[六份权重](models/README.md)后，运行 `python tools/package_project.py --expand` 在本地生成 `TextureTiles-PR6-地图扩充版.zip`。包内含新版报告和答辩稿，同时保留早期碎石实验材料。
+通过 `python tests/run_tests.py` 运行测试。可用 `python tools/build_expansion_demo.py` 重新生成公开草地示例，备齐[六份权重](models/README.md)后，运行 `python tools/package_project.py --expand` 在本地生成 `TextureTiles-PR6-地图扩充版.zip`。这是六份权重的兼容包。课程交付请补齐 A 的两份参考权重，改用 `python tools/package_project.py --course`。
 
 ## 草地演示
 
@@ -265,6 +271,8 @@ python tests/run_tests.py
 python tools/package_project.py
 ```
 
+PR9 在独立 CPU 环境运行 `python tests/run_tests.py --strict`，**86 项全部通过，零跳过**。浏览器自测 **55 项全部通过**。见[验收指南](docs/验收指南.md)与[本轮记录](experiments/validation_pr9.json)。
+
 PR6 在备齐碎石与草地共六份权重的环境中运行 **75 项**测试，**70 项通过、5 项跳过**。另在[浏览器自测页](http://127.0.0.1:8501/static/browser_selftest.html)通过 46 项检查。提供 A 的 `models/gravel/{zeros,circular}.pt` 后，5 项真实权重测试会运行。另有 2 项不依赖预训练权重的检查始终验证 A 的网络规模、checkpoint 加载与同种子复现。
 
 以下命令会更新同名训练记录、权重、实验表、盲评目录或图，**请先备份或在项目副本上复现**：
@@ -309,7 +317,8 @@ python -m training.a_texturenet.train --material gravel --padding-mode circular 
 | A 的独立参考实现 | [入口](src/a_model_texturenet.py)、[训练说明](training/README.md)、[训练记录](training/records/README.md)、[答辩提纲](docs/member_a_defense.md) |
 | 评估与接口 | [接缝指标](src/seam_metrics.py)、[评估脚本](experiments/evaluate.py)、[接口约定](docs/model_integration.md)、[服务端](src/server.py)、[前端](web/app.js) |
 | 训练证据与数值 | [完整日志和快照](experiments/training/)、[损失曲线](experiments/loss.png)、[样本](experiments/samples/)、[逐图表](experiments/metrics.csv)、[汇总](experiments/summary.json)、[配对曲线](experiments/paired.png) |
-| 验收与工具 | [自动化测试记录](experiments/tests.txt)、[浏览器自测记录](experiments/browser_tests.json)、[在线自测入口](http://127.0.0.1:8501/static/browser_selftest.html)、[工具说明](tools/README.md) |
+| 验收与工具 | [早期自动化记录](experiments/tests.txt)、[早期浏览器记录](experiments/browser_tests.json)、[在线自测入口](http://127.0.0.1:8501/static/browser_selftest.html)、[工具说明](tools/README.md) |
+| 小组材料（PR9） | [实验报告](report/小组实验报告-PR9.docx)、[答辩演示](presentation/小组答辩-PR9.pptx)、[验收指南](docs/验收指南.md) |
 | 小组材料（PR6） | [实验报告](report/小组实验报告-PR6.docx)、[答辩演示](presentation/小组答辩-PR6.pptx)、[演示流程](docs/demo_script.md)、[答辩问答](docs/defense_qa.md) |
 
 早期[碎石报告](report/小组实验报告.docx)、[碎石答辩稿](presentation/小组答辩.pptx)和成员 C 原始独立报告与幻灯片保留在 `report/`、`presentation/` 供追溯，`tools/` 中对应生成器属于历史材料工具，不是应用运行依赖。原截图来自占位阶段；小组报告与交付包采用真实模型的整合版。
