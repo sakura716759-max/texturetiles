@@ -16,8 +16,8 @@ import torch
 from src import config, server
 from src.expansion import decode, expand, layout
 from src.expansion_jobs import ExpansionJobs
-from src.expansion_validation import evaluate, split_center, _baseline
-from training.expand import fit
+from src.expansion_validation import evaluate, split_center, _baseline, _repeat_percent
+from training.expand import fit, _batch, VERSION
 
 
 def encoded(array, fmt="PNG"):
@@ -54,6 +54,15 @@ class ExpansionTests(unittest.TestCase):
                     self.assertTrue(np.array_equal(result[top:top+h, left:left+w], self.photo))
                     self.assertTrue(np.all(result.max(axis=2) > 0))
 
+    def test_training_scales_on_small_and_large_sources(self):
+        for size in (64, 129):
+            photo = np.full((size, size+3, 3), 93, dtype=np.uint8)
+            with patch("training.expand._batch", wraps=_batch) as sample_batch:
+                _, history = fit(photo, "cpu", lambda _: None, steps=4)
+            self.assertEqual([(args[0].shape[0], args[3]) for args, _ in sample_batch.call_args_list],
+                             [(size, 32), (size, 48), (size, 64), (size//2, size//2)])
+            self.assertTrue(np.isfinite(history).all())
+
     def test_reproducible_and_not_tiled(self):
         p = layout((95,71), "right", 2)
         first = expand(self.photo, p, self.net, 17)
@@ -89,6 +98,33 @@ class ExpansionTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_repeats_at_every_offset_and_flip(self):
+        rng = np.random.default_rng(164)
+        image = rng.integers(0, 256, (143, 34, 3), dtype=np.uint8)
+        image[126:, 12:29] = image[5:22, 1:18][::-1, ::-1]
+        mask = np.ones(image.shape[:2], dtype=bool)
+        mask[45:75, 17:24] = False
+        # Brute force on a small image including copies straddling a band boundary.
+        keys = []
+        for y in range(len(image)-7):
+            for x in range(image.shape[1]-7):
+                if mask[y:y+8, x:x+8].all():
+                    b = image[y:y+8, x:x+8]
+                    keys.append(min(b[::i, ::j].tobytes() for i in (-1,1) for j in (-1,1)))
+        self.assertGreater(len(keys), len(set(keys)))
+        self.assertAlmostEqual(_repeat_percent(image, mask), 100*(1-len(set(keys))/len(keys)))
+
+    def test_odd_and_even_periods_keep_detecting_copies(self):
+        photo = np.random.default_rng(42).integers(256, size=(512, 512, 3), dtype=np.uint8)
+        for n in (254, 256, 510, 512):
+            truth = photo[:n, :n]
+            center, p = split_center(truth)
+            mask = np.ones((n, n), bool)
+            mask[p.top:p.top+n//2, p.left:p.left+n//2] = False
+            self.assertEqual(_repeat_percent(truth, mask), 0)
+            for mirror in (True, False):
+                self.assertGreater(_repeat_percent(_baseline(center, p, mirror), mask), 55)
+
     def test_perfect_reconstruction_and_hidden_only_error(self):
         truth = np.zeros((128, 130, 3), dtype=np.uint8)
         center, plan = split_center(truth)
@@ -120,7 +156,9 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(np.array_equal(center, result[64:192, 96:288]))
         self.assertEqual(status["scores"], evaluate(truth, center, plan, result))
         self.assertEqual(status["scores"]["pixels"], 73728)
-        self.assertEqual(status["scores"]["methods"]["tile"]["repeat"], 66.6667)
+        self.assertEqual(status["scores"]["repeat_method"], "sliding-8-v2")
+        self.assertGreater(status["scores"]["methods"]["tile"]["repeat"], 55)
+        self.assertEqual(status["model_version"], VERSION)
         self.assertNotEqual(status["model"], demo.status("demo")["model"])
 
 

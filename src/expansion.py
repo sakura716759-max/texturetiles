@@ -67,7 +67,7 @@ def _cut(cost):
     return path
 
 
-def _choose(source, old, predicted, overlap, has_top, rng):
+def _choose(source, old, predicted, overlap, has_top, rng, usage):
     """Match random original-scale patches to the known overlap AND neural continuation."""
     h, w = old.shape[:2]
     count = 512
@@ -86,17 +86,25 @@ def _choose(source, old, predicted, overlap, has_top, rng):
     y = np.arange(h)
     x = rng.integers(min(3, w - overlap), size=h)
     costs += 1.8 * score(y, x + overlap, predicted[y, x])
+    # Prefer less-used interiors among near-matches. The bounded penalty keeps
+    # an excellent edge match competitive even after many passes over a small map.
+    short = np.argpartition(costs, 31)[:32]
+    by = np.linspace(overlap if has_top else 0, h-1, 5, dtype=int)
+    bx = np.linspace(overlap, w-1, 5, dtype=int)
+    hits = usage[ys[short, None] + by[:, None], xs[short, None] + bx].mean(axis=(1, 2))
+    costs[short] *= 1 + .22 * (hits - hits.min()) / (hits.mean() + 1)
     # Sample among close matches so that seeds vary even on highly regular surfaces.
-    best = np.argpartition(costs, 5)[:6]
+    best = short[np.argpartition(costs[short], 5)[:6]]
     choice = rng.choice(best[costs[best] <= costs[best].min() * 1.12 + 1e-5])
     sy, sx = ys[choice, 0], xs[choice, 0]
-    return source[sy:sy+h, sx:sx+w]
+    return np.s_[sy:sy+h, sx:sx+w]
 
 
-def _grow_right(canvas, labels, source, length, model, rng, report, label):
+def _grow_right(canvas, labels, source, length, model, rng, report, label, usage):
     """The left part is complete. Grow by strips with minimum-error seams."""
     height, width = canvas.shape[:2]
-    side = min(96, min(source.shape[:2]) // 2)
+    # Smaller interiors reduce the size of exact duplicates on large extensions.
+    side = min(64, max(32, min(source.shape[:2]) // 3))
     overlap = side // 4
     stride = side - overlap
     start = width - length
@@ -112,7 +120,8 @@ def _grow_right(canvas, labels, source, length, model, rng, report, label):
             bottom = min(y + side, height)
             box = np.s_[y:bottom, x-overlap:end]
             old = canvas[box]
-            patch = _choose(source, old, prediction[y:bottom], overlap, y > 0, rng)
+            region = _choose(source, old, prediction[y:bottom], overlap, y > 0, rng, usage)
+            patch = source[region]
             take = np.ones(old.shape[:2], dtype=bool)
             if x == start:
                 take[:, :overlap] = False
@@ -123,6 +132,7 @@ def _grow_right(canvas, labels, source, length, model, rng, report, label):
                 err = (old[:overlap].astype(np.float32) - patch[:overlap]) ** 2
                 take[:overlap] &= np.arange(overlap)[:, None] >= _cut(err.sum(2).T)
             old[take] = patch[take]
+            usage[region] += take
             label += 1
             labels[box][take] = label
         report((end - x) * height)
@@ -154,12 +164,35 @@ def _repair(canvas, labels, model, report):
     return out
 
 
+def _soften_jumps(result, photo, plan):
+    """Taper excessive jumps toward the center's own contrast, without editing it."""
+    def adjust(out, known, edge):
+        if edge >= len(out):
+            return
+        jump = np.abs(out[edge].astype(np.int16) - out[edge-1]).mean()
+        typical = np.abs(np.diff(known.astype(np.int16), axis=0)).mean()
+        if jump <= typical or not typical:
+            return
+        strength = min(.25, 1 - typical / jump)
+        border = out[edge - 1].astype(np.float32)
+        for i in range(min(3, len(out) - edge)):
+            row = out[edge + i]
+            row[:] = np.rint(row + (border - row) * strength * (3-i) / 3)
+
+    for axis, start, cross in ((0, plan.top, plan.left), (1, plan.left, plan.top)):
+        known = photo.swapaxes(0, axis)
+        strip = result.swapaxes(0, axis)[:, cross:cross+known.shape[1]]
+        adjust(strip, known, start + len(known))
+        adjust(strip[::-1], known, len(strip) - start)
+
+
 def expand(photo, plan, model, seed, progress=lambda stage, fraction: None):
     h, w = photo.shape[:2]
     top, left = plan.top, plan.left
     right, bottom = left + w, top + h
     canvas = np.zeros((plan.height, plan.width, 3), dtype=np.uint8)
     labels = np.zeros(canvas.shape[:2], dtype=np.int32)
+    usage = np.zeros((h, w), dtype=np.uint16)
     canvas[top:bottom, left:right] = photo
     rng = np.random.default_rng(seed)
     done = 0
@@ -181,9 +214,11 @@ def expand(photo, plan, model, seed, progress=lambda stage, fraction: None):
             # Only expose the completed rectangle and the side about to be filled.
             frame = np.rot90(canvas[rows], k)
             ids = np.rot90(labels[rows], k)
-            last = _grow_right(frame, ids, np.rot90(photo, k), length, model, rng, grow, last)
+            last = _grow_right(frame, ids, np.rot90(photo, k), length, model, rng, grow, last,
+                               np.rot90(usage, k))
     done = 0
     result = _repair(canvas, labels, model, repair)
+    _soften_jumps(result, photo, plan)
     if np.array_equal(photo, np.broadcast_to(photo[..., :1], photo.shape)):
         result[:] = result.mean(axis=2, keepdims=True, dtype=np.float32).round().astype(np.uint8)
     if not np.array_equal(result[top:bottom, left:right], photo):

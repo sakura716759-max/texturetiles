@@ -134,9 +134,10 @@ function readings(job) {
   }
   el("trainingNote").textContent = done ?
     (isDemo(job.id) ? "示例训练记录" : job.cached ? "已复用权重，曲线来自首次训练" : "已保存专属权重") +
+      (job.model_version === "ground-fill-v2" ? " · 多尺度训练" : " · 旧版单尺度") +
       " · " + (job.seconds ?? job.training_seconds) + " 秒" :
     job && !finished(job) ? "训练在本机运行，刷新此页可恢复进度。" :
-    "首次扩图会训练 500 步。相同图片可以直接复用权重。";
+    "首次扩图会进行 500 步多尺度训练。相同图片可复用权重。";
 }
 
 async function selectSource(blob, name) {

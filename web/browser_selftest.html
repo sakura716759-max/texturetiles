@@ -191,8 +191,9 @@
           q("#saveScores").click();
           doc().removeEventListener("click", intercept);
           const lines = (await csv || "").trim().split(/\r?\n/);
-          check("B-34", "CSV 为三组同种子同范围记录", lines.length === 4 &&
-            lines.slice(1).every(row => row.includes(",2026,384,256,192,128,73728,")));
+          check("B-34", "CSV 为三组同种子同范围记录，注明检测方式", lines.length === 4 &&
+            lines.slice(1).every(row => row.includes(",2026,384,256,192,128,73728,") &&
+              row.includes("逐像素滑窗,ground-fill-v2")));
           q("#compareMaps").click();
           check("B-35", "验证模式与三组对照共用中心训练区", maps().length === 3 &&
             q("#compareInfo").textContent.includes("192 × 128"));
