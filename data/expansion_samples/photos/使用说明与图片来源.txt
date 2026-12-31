@@ -1,0 +1,75 @@
+﻿TextureTiles 实拍测试图
+
+在「地图扩充」里上传 A 至 D 文件夹内的单张 JPG。实拍一览.png 只供选图，预览缩略图有居中裁切。测试用的 JPG 保留了下载时的完整画幅，未添加文字、标注或绘制内容。
+
+先试这三张
+01 乡间直路　选「结构延续」和「自我验证」。观察道路的宽度和方向，切换「三组对照」比较外围。
+08 环形路口　尝试「结构延续」。观察车道是否错位、圆环能否闭合。
+15 林间落叶　用「自然纹理」向四周扩展 2 倍。观察叶片形状、颜色变化和重复斑块。
+
+检查结果
+16 张照片都已通过项目解码、四周 2 倍尺寸检查与中心裁剪。
+调用当前项目的结构检测，01 在整图和中心裁剪上均识别为直路。用中心 192 × 128 像素还原到 384 × 256 时，结构延续的外围平均绝对误差为 12.0133，直接平铺为 31.3108，镜像为 30.1395。该结果仅针对 01。
+在上述两种输入方式下，02 至 16 均未匹配到规则结构，选择「结构延续」后程序会切换到自然纹理模型，可能需要等待训练。未运行这些照片的模型训练。
+
+摄影来源与署名
+
+01–12　©swisstopo
+瑞士联邦地形局 SWISSIMAGE 航空正射影像。展示或分发时请保留来源标注。
+https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10
+https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices
+
+13–16　Wikimedia Commons 提供的摄影作品，采用平台提供的 960 像素宽版本。
+13、14、15 采用 CC BY-SA 4.0。https://creativecommons.org/licenses/by-sa/4.0/
+16 采用 CC0 1.0。https://creativecommons.org/publicdomain/zero/1.0/
+
+13　Brick pavement with a circular pattern　© ANELE MINENHLE HLOPHE
+https://commons.wikimedia.org/wiki/File:Brick_pavement_with_a_circular_pattern.jpg
+
+14　Brick paving, balfour street pocket park　© Didiunsw
+https://commons.wikimedia.org/wiki/File:Brick_paving,_balfour_street_pocket_park.JPG
+
+15　Forest Leaves　© Theactivistuk
+https://commons.wikimedia.org/wiki/File:Forest_Leaves.jpg
+
+16　Beach-sand-stones-pebbles　www.Pixel.la Free Stock Photos
+https://commons.wikimedia.org/wiki/File:Beach-sand-stones-pebbles_(23959011919).jpg
+
+航拍图的原始请求链接
+下列在线影像可能随数据更新而变化。复测时建议使用包内固定的照片。
+
+01 乡间直路
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2578105.6,1207666.4,2578144,1207692&WIDTH=384&HEIGHT=256&FORMAT=image/jpeg
+
+02 斜向公路
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2578208,1207541.6,2578246.4,1207567.2&WIDTH=384&HEIGHT=256&FORMAT=image/jpeg
+
+03 田间车辙
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2577470.4,1207516,2577537.6,1207560.8&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+04 林边弯道
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2577306.8,1207740.8,2577390.8,1207796.8&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+05 公路与铁路
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2577268.48,1207055.52,2577349.12,1207109.28&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+06 多车道高速
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2566622.6,1206966.4,2566723.4,1207033.6&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+07 乡村岔路
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2578080.8,1207607.2,2578181.6,1207674.4&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+08 环形路口
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2567228.6,1207038.4,2567329.4,1207105.6&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+09 作物垄行
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2566835.9,1207085.6,2566903.1,1207130.4&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+10 林冠树影
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2578796.4,1207635.2,2578880.4,1207691.2&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+11 果树行列
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2577308.48,1207373.92,2577389.12,1207427.68&WIDTH=672&HEIGHT=448&FORMAT=image/jpeg
+
+12 田野轮迹
+https://wms.geo.admin.ch/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ch.swisstopo.swissimage&STYLES=&CRS=EPSG:2056&BBOX=2567474.3,1207156.7,2567512.7,1207182.3&WIDTH=384&HEIGHT=256&FORMAT=image/jpeg
