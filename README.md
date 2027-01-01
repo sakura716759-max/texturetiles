@@ -25,7 +25,7 @@
 
 演示请使用 `TextureTiles-PR9-课程完整版.zip`，首次安装步骤见[验收指南](docs/验收指南.md)。解压后双击 `验证交付.cmd` 核对文件、八份模型权重和完整测试，再用 `启动演示.cmd` 打开本机网页。已安装依赖时可离线使用。代码仓库和 GitHub 自动生成的源码包均不带权重。
 
-[实验报告](report/小组实验报告-PR9.docx) · [答辩稿](presentation/小组答辩-PR9.pptx) · [测试记录](experiments/validation_pr9.json) · [地图验证](http://127.0.0.1:8501/expand?validate=1) · [扩图盲评](http://127.0.0.1:8501/static/holdout.html)
+[实验报告](report/自主实验项目报告-教师模板版.docx) · [答辩稿](presentation/小组答辩-PR9.pptx) · [测试记录](experiments/validation_pr9.json) · [地图验证](http://127.0.0.1:8501/expand?validate=1) · [扩图盲评](http://127.0.0.1:8501/static/holdout.html)
 
 ## 项目信息
 
@@ -73,8 +73,8 @@ texturetiles/
 ├── tests/                # unittest 自动化测试、退化测试图与历史测试记录
 ├── web/                  # 原生 HTML/CSS/JS 界面和浏览器自测页
 ├── tools/                # 历史报告生成工具与当前项目打包工具
-├── report/               # 小组报告、成员 C 原始章节与图表
-├── presentation/         # 小组答辩与成员 C 原始演示
+├── report/               # 教师模板版报告与图表
+├── presentation/         # 小组答辩稿
 ├── results/              # 运行时输出（不入 Git，本地运行时自动创建）
 └── 历史发布材料见 GitHub Releases
 ```
@@ -336,10 +336,8 @@ python -m training.a_texturenet.train --material gravel --padding-mode circular 
 | 评估与接口 | [接缝指标](src/seam_metrics.py)、[评估脚本](experiments/evaluate.py)、[接口约定](docs/model_integration.md)、[服务端](src/server.py)、[前端](web/app.js) |
 | 训练证据与数值 | [完整日志和快照](experiments/training/)、[损失曲线](experiments/loss.png)、[样本](experiments/samples/)、[逐图表](experiments/metrics.csv)、[汇总](experiments/summary.json)、[配对曲线](experiments/paired.png) |
 | 验收与工具 | [早期自动化记录](experiments/tests.txt)、[早期浏览器记录](experiments/browser_tests.json)、[在线自测入口](http://127.0.0.1:8501/static/browser_selftest.html)、[工具说明](tools/README.md) |
-| 小组材料（PR9） | [实验报告](report/小组实验报告-PR9.docx)、[答辩演示](presentation/小组答辩-PR9.pptx)、[验收指南](docs/验收指南.md) |
-| 小组材料（PR6） | [实验报告](report/小组实验报告-PR6.docx)、[答辩演示](presentation/小组答辩-PR6.pptx)、[演示流程](docs/demo_script.md)、[答辩问答](docs/defense_qa.md) |
-
-早期[碎石报告](report/小组实验报告.docx)、[碎石答辩稿](presentation/小组答辩.pptx)和成员 C 原始独立报告与幻灯片保留在 `report/`、`presentation/` 供追溯，`tools/` 中对应生成器属于历史材料工具，不是应用运行依赖。原截图来自占位阶段；小组报告与交付包采用真实模型的整合版。
+| 小组材料 | [实验报告](report/自主实验项目报告-教师模板版.docx)、[答辩演示](presentation/小组答辩-PR9.pptx)、[验收指南](docs/验收指南.md) |
+| 答辩准备 | [演示流程](docs/demo_script.md)、[答辩问答](docs/defense_qa.md) |
 
 ## 维护约定与仍需确认
 

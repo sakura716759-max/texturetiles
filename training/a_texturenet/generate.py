@@ -19,6 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def parse_args() -> argparse.Namespace:
+    """读取独立版生成所需的权重、种子、设备与输出参数。"""
     parser = argparse.ArgumentParser(
         description="按随机种子生成纹理，并输出单张图与平铺预览",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -71,6 +72,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """从指定权重生成纹理，保存单图及平铺预览供检查接缝。"""
     args = parse_args()
 
     if args.seed is not None and args.seeds is not None:

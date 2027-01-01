@@ -186,6 +186,7 @@ def make_degraded_fixtures(reference: Path, fixture_dir: Path) -> dict[str, str]
 
 
 def _main() -> int:
+    """解析预处理参数，保存训练图与质量报告，并按需生成退化测试图。"""
     import argparse
 
     parser = argparse.ArgumentParser(description="参考纹理预处理与质量筛选")

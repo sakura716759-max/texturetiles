@@ -15,6 +15,7 @@ from .loss import TextureLoss, gram
 
 
 def discriminator(channels):
+    """构建带谱归一化的局部判别器，给高清图的各个区域打出真假分数。"""
     layers = []
     for width, stride in ((32, 1), (32, 2), (64, 1), (64, 2), (96, 1), (96, 2)):
         layers.extend([nn.utils.spectral_norm(nn.Conv2d(channels, width, 3, stride, 1)),
@@ -24,6 +25,7 @@ def discriminator(channels):
 
 
 def batch_pairs(photo, count, side=128):
+    """从照片随机裁块并改变朝向，返回同一区域的四倍降采样图和高清目标图。"""
     # 每次改变起点和朝向，使用和生成器训练图相同的 Lanczos 下采样。
     crops = []
     for _ in range(count):
@@ -39,6 +41,7 @@ def batch_pairs(photo, count, side=128):
 
 
 def perceptual(net, fake, real):
+    """比较三层 VGG 特征的纹理统计，并在第 15 层额外比较对应位置的特征。"""
     # 在相同空间位置约束中层结构，同时匹配表面颗粒的特征统计。
     x = (torch.cat([fake, real], 0).expand(-1, 3, -1, -1) - net.mean) / net.std
     loss = 0
@@ -53,6 +56,7 @@ def perceptual(net, fake, real):
 
 
 def train(args):
+    """用低清与高清配对块训练超分网络，从第 201 步起加入对抗训练，定期保存权重。"""
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     torch.set_num_threads(min(4, torch.get_num_threads()))
@@ -79,10 +83,12 @@ def train(args):
         if step > 200:
             disc.requires_grad_(True)
             disc_opt.zero_grad(set_to_none=True)
+            # 更新判别器时切断生成图的梯度，避免这一步改动超分网络。
             a, b = disc((torch.cat([real, fake.detach()]) - 0.5) * 6).chunk(2)
             d_loss = F.relu(1 - a).mean() + F.relu(1 + b).mean()
             d_loss.backward()
             disc_opt.step()
+            # 冻结判别器参数，保留分数到生成图的梯度来指导超分网络。
             disc.requires_grad_(False)
             loss = loss - 0.035 * disc((fake - 0.5) * 6).mean()
         loss.backward()

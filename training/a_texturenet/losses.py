@@ -34,6 +34,7 @@ class VGG16FeatureExtractor(nn.Module):
         self,
         layer_indices: Sequence[int] = DEFAULT_LAYER_INDICES,
     ) -> None:
+        """检查目标层索引，加载并冻结 VGG16 前四段，注册输入标准化参数。"""
         super().__init__()
         self.layer_indices = tuple(layer_indices)
         if not self.layer_indices:
@@ -73,6 +74,7 @@ class VGG16FeatureExtractor(nn.Module):
         self.eval()
 
     def train(self, mode: bool = True) -> "VGG16FeatureExtractor":
+        """即使外层模型切换到训练模式，也让特征提取器保持评估状态。"""
         # 防止训练脚本误把特征提取器切到 train 模式
         return super().train(False)
 
@@ -82,6 +84,7 @@ class VGG16FeatureExtractor(nn.Module):
         return (image - self.mean) / self.std
 
     def forward(self, image: torch.Tensor) -> list[torch.Tensor]:
+        """将图像标准化后逐层传播，按网络顺序收集指定层的特征图。"""
         x = self.normalize(image)
         outputs: list[torch.Tensor] = []
         last_index = max(self.layer_indices)
@@ -114,6 +117,7 @@ class GramTextureLoss(nn.Module):
         loss_scale: float = LOSS_SCALE,
         layer_indices: Sequence[int] = DEFAULT_LAYER_INDICES,
     ) -> None:
+        """配置固定特征提取器、各层权重和整体损失缩放系数。"""
         super().__init__()
         self.extractor = VGG16FeatureExtractor(layer_indices)
         self.layer_weights = tuple(float(w) for w in layer_weights)
@@ -122,7 +126,10 @@ class GramTextureLoss(nn.Module):
         self.loss_scale = float(loss_scale)
 
     def forward(self, generated: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        """generated: (B, 3, H, W)，target: (1, 3, H, W) 或 (B, 3, H, W)。"""
+        """加权汇总生成图与目标图各层的 Gram 误差。
+
+        generated 的形状为 (B, 3, H, W)，target 可用 (1, 3, H, W) 或 (B, 3, H, W)。
+        """
         generated_features = self.extractor(generated)
         with torch.no_grad():
             target_features = self.extractor(target)

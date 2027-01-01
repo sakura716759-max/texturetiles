@@ -12,8 +12,8 @@ PRIOR_FILE = "models/ground_prior_v1.pt"
 WEIGHTS = tuple(f"models/{mat}_{kind}.pt" for mat in ("grass", "gravel")
                 for kind in ("zeros", "circular", "sr4")) + (
                     "models/gravel/zeros.pt", "models/gravel/circular.pt")
-COURSE = ("report/小组实验报告-PR9.docx", "presentation/小组答辩-PR9.pptx",
-          "docs/验收指南.md", "验证交付.cmd", "experiments/validation_pr9.json")
+MATERIALS = ("report/自主实验项目报告-教师模板版.docx", "presentation/小组答辩-PR9.pptx")
+COURSE = (*MATERIALS, "docs/验收指南.md", "验证交付.cmd", "experiments/validation_pr9.json")
 REQUIRED = (*WEIGHTS, *COURSE, "app.py", "启动演示.cmd", "requirements.txt", "tests/run_tests.py",
             "web/holdout/index.json", "data/validation_demo/map.png", "web/browser_selftest.html")
 

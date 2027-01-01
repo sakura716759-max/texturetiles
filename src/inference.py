@@ -38,6 +38,7 @@ class GenerationResult:
 
     @property
     def is_model(self) -> bool:
+        """判断结果是否来自已训练模型，便于页面区分模型输出和程序占位图。"""
         return self.backend == "model"
 
 
@@ -97,6 +98,7 @@ def _sr_error(material) -> str | None:
 
 
 def _version(module, material):
+    """优先查询分材质的版本号，兼容仅提供全局版本常量的旧后端。"""
     if hasattr(module, "model_version"):
         return module.model_version(material)
     return str(getattr(module, "MODEL_VERSION", "a-model"))
@@ -127,6 +129,7 @@ def model_status(material=config.DEFAULT_MATERIAL) -> dict:
 
 
 def _to_pil_image(value) -> Image.Image:
+    """从字典、数组或 PIL 图像中取得 RGB 结果，统一像素范围并核对原生尺寸。"""
     if isinstance(value, dict):
         if "image" not in value:
             raise ValueError("模型返回的字典缺少 image 字段")

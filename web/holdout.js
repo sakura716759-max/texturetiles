@@ -1,5 +1,6 @@
 "use strict";
 
+// 按编号查找盲评页面元素。
 const byId = id => document.getElementById(id);
 const labels = {tile:"直接平铺", mirror:"镜像扩充", ai:"AI 纹理"};
 const scores = {mae:"像素误差", color:"颜色分布差", gradient:"梯度误差", seam:"接缝差", repeat:"重复率差"};
@@ -7,6 +8,7 @@ const dimensions = {natural:"纹理自然度", seamless:"接缝隐蔽度"};
 let groups = [], index = 0, revealed = false, completed = false;
 const session = Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(16).padStart(8,"0")).join("");
 
+// 原地随机打乱数组，减少样本次序对评分的影响。
 function shuffle(values) {
   for (let i = values.length-1; i > 0; --i) {
     const j = Math.floor(Math.random()*(i+1));
@@ -15,6 +17,7 @@ function shuffle(values) {
   return values;
 }
 
+// 创建带可选文本的子元素并返回它，便于继续添加内容。
 function add(parent, tag, text) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -22,11 +25,13 @@ function add(parent, tag, text) {
   return node;
 }
 
+// 统计所有方案和评分维度均已填写的样本组数。
 function progress() {
   byId("progress").value = groups.filter(g => g.cards.every(card =>
     Object.keys(dimensions).every(key => card[key]))).length;
 }
 
+// 为每张匿名卡片生成自然度和接缝隐蔽度的五级评分控件。
 function ratings(article, card, letter) {
   for (const [key,title] of Object.entries(dimensions)) {
     const field = add(article,"fieldset");
@@ -46,6 +51,7 @@ function ratings(article, card, letter) {
   }
 }
 
+// 渲染当前样本，根据是否揭晓决定显示匿名评分或真实方法及误差。
 function render() {
   const group = groups[index], last = index === groups.length-1;
   byId("counter").textContent = "样本 "+(index+1)+" / "+groups.length;
@@ -59,6 +65,7 @@ function render() {
   byId("message").textContent = "";
   byId("samples").replaceChildren();
   const pending = [];
+  // 将样本图片的解码任务加入等待列表，防止未加载完成时翻页。
   function load(img, key) {
     img.src = "/static/holdout/"+group.name+"_"+key+".png";
     pending.push(img.decode());
@@ -101,6 +108,7 @@ function render() {
 }
 render.version = 0;
 
+// 切换样本编号并重新渲染对应页面。
 function changePage(i) {
   index = i;
   render();
@@ -108,6 +116,7 @@ function changePage(i) {
 }
 
 byId("survey").onchange = () => { byId("inspect").hidden = true; };
+// 验证当前组评分，转到下一组或结束盲评并揭晓方法。
 byId("survey").onsubmit = event => {
   event.preventDefault();
   if (byId("next").disabled) return;
@@ -119,6 +128,7 @@ byId("survey").onsubmit = event => {
 byId("prev").onclick = () => changePage(index-1);
 byId("outline").onchange = event => byId("samples").classList.toggle("outlined",event.target.checked);
 byId("inspect").onclick = () => { revealed=true; changePage(0); };
+// 导出本次匿名评分记录，供离线统计。
 byId("save").onclick = () => {
   if (!completed) return;
   const lines = ["session,sample,position,method,natural,seamless"];

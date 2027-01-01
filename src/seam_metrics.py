@@ -3,6 +3,7 @@ import numpy as np
 
 
 def seam_metrics(image):
+    """对比贴图首尾与内部相邻像素的色差，计算双向接缝偏差和对比度。缺少纹理时偏差记为空。"""
     x = np.asarray(image, dtype=np.float64)
     if x.ndim != 3 or x.shape[2] != 3 or min(x.shape[:2]) < 2:
         raise ValueError("至少需要 2×2 RGB 图像")

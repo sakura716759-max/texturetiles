@@ -13,6 +13,7 @@ from training.expand import VERSION, fit
 
 
 def main():
+    """分别从草地和碎石的中心学习纹理，按 32 个种子扩图，记录真实外围上的各项误差。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=config.RESULT_DIR / "expansion_metrics.csv")
     args = parser.parse_args()

@@ -24,6 +24,7 @@ class TextureCropSampler:
         seed: int = 0,
         allow_flips: bool = True,
     ) -> None:
+        """载入参考照片并设置裁剪尺寸、翻转选项和随机采样状态。"""
         self.image_path = Path(image_path)
         if not self.image_path.exists():
             raise FileNotFoundError(f"找不到参考图片：{self.image_path}")

@@ -41,6 +41,7 @@ class GeneratorConfig:
     output_size: int = DEFAULT_OUTPUT_SIZE
 
     def __post_init__(self) -> None:
+        """在创建配置时检查图像尺寸、通道和填充模式是否满足网络约束。"""
         # 兼容从 JSON / 列表恢复配置的情况
         channels = tuple(int(c) for c in self.noise_channels)
         object.__setattr__(self, "noise_channels", channels)
@@ -64,6 +65,7 @@ class GeneratorConfig:
             raise ValueError("base_size 必须为正整数")
 
     def to_dict(self) -> dict:
+        """把生成器配置转成可随权重保存的字典，供加载时还原网络。"""
         return asdict(self)
 
 
@@ -77,6 +79,7 @@ class _UpBlock(nn.Module):
         out_channels: int,
         padding_mode: str,
     ) -> None:
+        """配置上采样块的卷积层，使其能接收上一层特征和当前尺度噪声。"""
         super().__init__()
         self.conv1 = nn.Conv2d(
             in_channels + noise_channels,
@@ -95,6 +98,7 @@ class _UpBlock(nn.Module):
         self.act = nn.ReLU(inplace=True)
 
     def forward(self, x: torch.Tensor, noise: torch.Tensor) -> torch.Tensor:
+        """上采样已有特征，与同尺寸噪声拼接，再卷积生成更高分辨率的特征。"""
         x = F.interpolate(x, scale_factor=2, mode="nearest")
         x = torch.cat([x, noise], dim=1)
         x = self.act(self.conv1(x))
@@ -106,6 +110,7 @@ class TextureGenerator(nn.Module):
     """由随机噪声生成固定尺寸 RGB 纹理的小型卷积网络。"""
 
     def __init__(self, config: GeneratorConfig) -> None:
+        """按配置搭建初始卷积、多级上采样块和 RGB 输出层并初始化参数。"""
         super().__init__()
         self.config = config
         channels = config.noise_channels
@@ -139,6 +144,7 @@ class TextureGenerator(nn.Module):
         self._init_weights()
 
     def _init_weights(self) -> None:
+        """给卷积层设置 Kaiming 初值，单独用较小的正态分布初始化输出层。"""
         for module in self.modules():
             if isinstance(module, nn.Conv2d):
                 nn.init.kaiming_normal_(module.weight, nonlinearity="relu")
@@ -148,6 +154,7 @@ class TextureGenerator(nn.Module):
         nn.init.zeros_(self.to_rgb.bias)
 
     def forward(self, noises: Sequence[torch.Tensor]) -> torch.Tensor:
+        """核对噪声尺度数量并逐级合成纹理，用 tanh 把 RGB 输出限制在 [-1, 1]。"""
         if len(noises) != len(self.config.noise_channels):
             raise ValueError(
                 f"需要 {len(self.config.noise_channels)} 个尺度的噪声，"

@@ -18,7 +18,7 @@ python -m pip install -r requirements-tools.txt
 
 ## 脚本清单
 
-演示地图扩充时，在项目根目录运行 `python tools/package_project.py --expand`，生成 `TextureTiles-PR6-地图扩充版.zip`。准备好碎石与草地各自的普通、循环、高清三份权重。包内同时保留旧版和带 `-PR6` 后缀的新版报告与答辩稿。个人上传图和运行缓存不在包内。
+演示地图扩充时，在项目根目录运行 `python tools/package_project.py --expand`，生成 `TextureTiles-PR6-地图扩充版.zip`。准备好碎石与草地各自的普通、循环、高清三份权重。各打包模式均只附教师模板版报告和 PR9 答辩稿。个人上传图和运行缓存不在包内。
 
 | 脚本 | 需要的输入 | 写入位置 | 说明 |
 |---|---|---|---|

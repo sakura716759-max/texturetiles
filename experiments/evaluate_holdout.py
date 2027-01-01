@@ -25,6 +25,7 @@ SEEDS = (2026, 2027, 2028, 2029)
 
 
 def read_sample(name, archives):
+    """从自带样本读取真图，或从原始材质压缩包裁取同位置的中心区域。"""
     if archives is None:
         with Image.open(ROOT / "web" / "holdout" / f"{name}_truth.png") as image:
             return np.array(image.convert("RGB"))
@@ -38,6 +39,7 @@ def read_sample(name, archives):
 
 
 def run(archives=None):
+    """在四种额外材质上分别用中心训练，核对中心像素并保存三组对照、指标及样本清单。"""
     out = ROOT / "results" / "holdout" / "run"
     out.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(min(4, torch.get_num_threads()))

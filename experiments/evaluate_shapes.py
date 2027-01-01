@@ -10,7 +10,7 @@ from src.structure import continue_structure
 
 
 def examples():
-    """First case reproduces the curved road that failed the PR5 audit."""
+    """依次产生弯道和路口掩码及噪声强度，首例重现 PR5 验收中失败的弯道。"""
     y, x = np.indices((256, 256)) - 128
     for i in range(16):
         u, v = (x, y) if i % 2 == 0 else (y, x)
@@ -25,6 +25,7 @@ def examples():
 
 
 def main():
+    """比较平铺、镜像与几何延续的外围道路交并比，把未识别的结构按零分计入。"""
     out = Path(__file__).resolve().parents[1] / "results" / "shapes"
     out.mkdir(parents=True, exist_ok=True)
     rows = []

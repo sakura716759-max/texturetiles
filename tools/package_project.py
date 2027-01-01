@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 if __package__:
-    from .verify_delivery import COURSE, MANIFEST, PRIOR_FILE, REQUIRED, WEIGHTS, check_models
+    from .verify_delivery import COURSE, MANIFEST, MATERIALS, PRIOR_FILE, REQUIRED, WEIGHTS, check_models
 else:
-    from verify_delivery import COURSE, MANIFEST, PRIOR_FILE, REQUIRED, WEIGHTS, check_models
+    from verify_delivery import COURSE, MANIFEST, MATERIALS, PRIOR_FILE, REQUIRED, WEIGHTS, check_models
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
@@ -28,7 +28,7 @@ INCLUDE = (
     "experiments/*.py", "experiments/*.json", "experiments/*.csv", "experiments/*.png",
     "experiments/tests.txt", "experiments/training/*", "experiments/samples/*.png",
     "experiments/survey/*.png", "experiments/survey/评分表.csv", "tools/package_project.py",
-    "report/小组实验报告.docx", "report/figures/model_*.png", "presentation/小组答辩.pptx",
+    "report/figures/model_*.png",
     "training/*.md", "training/a_texturenet/*.py",
     "training/records/*", "training/records/gravel_zeros/*", "training/records/gravel_circular/*",
     "tools/*.py", "tools/*.md",
@@ -57,14 +57,14 @@ def main():
             raise ValueError(f"{mode} 权重与评估记录不符")
     files = set()
     patterns = INCLUDE + (("models/gravel_sr4.pt",) if args.hd else ())
-    if args.expand:
-        patterns += ("report/小组实验报告-PR6.docx", "presentation/小组答辩-PR6.pptx")
     if args.course:
         patterns += COURSE + WEIGHTS
         if args.pretrained:
             patterns += (PRIOR_FILE,)
             if (ROOT / "models/ground_seams_v1.pt").is_file():
                 patterns += ("models/ground_seams_v1.pt",)
+    else:
+        patterns += MATERIALS
     if args.grass:
         patterns += ("models/grass_zeros.pt", "models/grass_circular.pt", "experiments/training/grass/*")
         if args.hd:

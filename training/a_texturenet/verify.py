@@ -18,6 +18,7 @@ from .model import PADDING_MODES
 
 
 def parse_args() -> argparse.Namespace:
+    """读取待检模型参数和验证所用的推理设置。"""
     parser = argparse.ArgumentParser(description="成员 A 模型交付自检")
     parser.add_argument("--material", type=str, default="gravel")
     parser.add_argument(
@@ -32,12 +33,14 @@ def parse_args() -> argparse.Namespace:
 
 
 def _assert(condition: bool, message: str) -> None:
+    """条件不成立时中止自检，并指出未满足的要求。"""
     if not condition:
         raise AssertionError(message)
     print(f"[PASS] {message}")
 
 
 def main() -> None:
+    """检查权重加载、输出规格、同种子复现性和不同种子的生成差异。"""
     args = parse_args()
     checked = 0
 

@@ -9,7 +9,7 @@ from .road import continue_road
 
 
 def _sample_error(image, dx, dy, *, dense=False):
-    """Mean absolute difference on a regular sample of the overlapping area."""
+    """计算图像按给定位移重叠后的平均绝对色差，可选规则采样或逐像素检查。"""
     h, w = image.shape[:2]
     a = image[max(0, -dy):h-max(0, dy), :w-dx]
     b = image[max(0, dy):h-max(0, -dy), dx:]
@@ -20,7 +20,7 @@ def _sample_error(image, dx, dy, *, dense=False):
 
 
 def _period(image, tolerance):
-    """Require at least two full cycles and check the winning shift densely."""
+    """搜索至少出现两个完整周期的最短水平间隔，并逐像素复核候选值。"""
     w = image.shape[1]
     for p in range(1, min(256, w//2) + 1):
         if _sample_error(image, p, 0) <= tolerance:
@@ -30,7 +30,7 @@ def _period(image, tolerance):
 
 
 def _direction(image, tolerance):
-    """Find the shortest reliable integer translation along a straight pattern."""
+    """在近距离与远距离检查同一整数位移，寻找能够稳定延续直线纹理的方向。"""
     h, w = image.shape[:2]
     candidates = []
     for dx in range(9):
@@ -55,7 +55,7 @@ def _direction(image, tolerance):
 
 
 def _extend_lines(source, width, height, left, top, dx, dy):
-    """Follow integer translations back into the sample, keeping raster phase."""
+    """沿整数方向把新坐标映射回已知图像，尽量保持像素直线的宽度和相位。"""
     h, w = source.shape[:2]
     x = np.arange(width) - left
     result = np.empty((height, width, 3), np.uint8)
@@ -82,7 +82,7 @@ def _extend_lines(source, width, height, left, top, dx, dy):
 
 
 def continue_structure(source, plan):
-    """Return a source-colored continuation and a public explanation, or None."""
+    """依次尝试周期重复、道路拟合和直线平移，返回扩充图与方法说明。均不可靠时返回 None。"""
     sample = source[::max(1, len(source)//384), ::max(1, source.shape[1]//384)].astype(np.float32)
     contrast = np.abs(sample - sample.mean(axis=(0, 1))).mean()
     if contrast < 1:

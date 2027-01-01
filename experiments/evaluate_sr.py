@@ -12,6 +12,7 @@ from src.seam_metrics import seam_metrics
 
 
 def evaluate(mode, seed, material="gravel"):
+    """对同一种子生成原生和高清贴图，比较清晰度、缩回原尺寸的误差与接缝偏差。"""
     low = generate_texture(material, seed, mode, allow_placeholder=False).image
     high = generate_texture(material, seed, mode, size=HD_SIZE).image
     restored = high.resize(low.size, Image.Resampling.LANCZOS)
@@ -26,6 +27,7 @@ def evaluate(mode, seed, material="gravel"):
 
 
 def main():
+    """对两种填充模式各评估 32 个种子，分别保存单次高清指标与均值。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--material", choices=["gravel", "grass"], default="gravel")
     material = parser.parse_args().material
