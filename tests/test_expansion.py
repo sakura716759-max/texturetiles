@@ -18,7 +18,7 @@ from src.expansion import decode, expand, layout
 from src.expansion_jobs import ExpansionJobs
 from src.expansion_validation import evaluate, split_center, _baseline, _repeat_percent
 from src.structure import continue_structure
-from training.expand import fit, _batch, VERSION
+from training.expand import GroundFill, TRANSFER_VERSION, fit, _batch, VERSION
 
 
 def encoded(array, fmt="PNG"):
@@ -37,6 +37,21 @@ class ExpansionTests(unittest.TestCase):
         torch.set_num_threads(min(torch.get_num_threads(), 4))
         cls.photo = sample()
         cls.net, cls.history = fit(cls.photo, "cpu", lambda _: None, steps=12)
+
+    def test_pretraining_splits_and_normalization(self):
+        from training.pretrain_expansion import sources
+        rows = sources(include_test=True)
+        self.assertEqual([sum(r["split"] == group for r in rows)
+                          for group in ("train", "validation", "test")], [64, 8, 16])
+        self.assertFalse(any(r["split"] == "test" for r in sources()))
+        body = self.net.body.state_dict()
+        before = {k: v.clone() for k, v in body.items()}
+        sample = 255-self.photo
+        net, _ = fit(sample, "cpu", lambda _: None, steps=2, prior=body)
+        np.testing.assert_allclose(net.mean.flatten(), sample.mean((0, 1)), atol=.001)
+        np.testing.assert_allclose(net.std.flatten(), sample.std((0, 1)).clip(8), atol=.001)
+        self.assertTrue(all(torch.equal(v, before[k]) for k, v in body.items()))
+        self.assertTrue(any(not torch.equal(v, before[k]) for k, v in net.body.state_dict().items()))
 
     def test_rectangular_odd_extents(self):
         self.assertEqual(self.history[-1][0], 12)
@@ -332,6 +347,45 @@ class ExpansionApiTests(unittest.TestCase):
             self.assertEqual(result.shape, (71,380,3))
             self.assertTrue(np.array_equal(result[:, -95:], sample()))
         self.assertEqual(self.req("/" + first["id"]), first)
+
+    @patch("torch.cuda.is_available", return_value=False)
+    @patch("training.expand.TRANSFER_STEPS", 2)
+    @patch("training.expand.STEPS", 2)
+    def test_transfer_cache_and_export(self, _):
+        weights = Path(self.tmp.name) / "test.pt"
+        query = "?direction=right&mode=pretrained&pixel=1&seed=52"
+        with patch("training.expand.PRIOR", weights):
+            torch.save(dict(version=TRANSFER_VERSION, body=GroundFill().body.state_dict()), weights)
+            first = self.wait(self.req(query, self.raw))
+            self.assertEqual(first["stage"], "done")
+            self.assertEqual(first["strategy"], "pretrained")
+            self.assertEqual(first["model_version"], TRANSFER_VERSION)
+            self.assertEqual(first["loss"][-1][0], 2)
+            self.assertFalse(first["cached"])
+            with urllib.request.urlopen(self.base + "/" + first["id"] + "/export") as response:
+                self.assertIn("_pretrained_pixel.png", response.headers["Content-Disposition"])
+                self.assertTrue(np.isin(decode(response.read()).view("V3"), sample().view("V3")).all())
+            second = self.wait(self.req(query, self.raw))
+            self.assertTrue(second["cached"])
+            torch.save(dict(version=TRANSFER_VERSION, body=GroundFill().body.state_dict()), weights)
+            third = self.wait(self.req(query, self.raw))
+            self.assertFalse(third["cached"])
+            original = self.wait(self.req("?direction=right", self.raw))
+            self.assertEqual(len({j["model"] for j in (first, third, original)}), 3)
+
+    @patch("torch.cuda.is_available", return_value=False)
+    @patch("src.adaptive.PROBE_STEPS", 2)
+    @patch("training.expand.STEPS", 2)
+    def test_optional_prior_unavailable(self, _):
+        weights = Path(self.tmp.name) / "missing.pt"
+        with patch("training.expand.PRIOR", weights):
+            manual = self.wait(self.req("?mode=pretrained", self.raw))
+            self.assertEqual(manual["stage"], "failed")
+            self.assertIn("预训练权重", manual["message"])
+            torch.save({"version": "wrong"}, weights)
+            auto = self.wait(self.req("?mode=auto&direction=left", self.raw))
+            self.assertEqual(auto["stage"], "done")
+            self.assertNotIn("pretrained", [r["method"] for r in auto["selection"]["candidates"]])
 
     def test_bad_inputs_and_paths(self):
         for path, data in (("?seed=-1", self.raw), ("?scale=8", self.raw), ("", b"not a file"),

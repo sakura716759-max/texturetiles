@@ -12,6 +12,8 @@ python -m pip install -r requirements-tools.txt
 
 ## 完整课程包
 
+执行 `python tools/package_project.py --pretrained` 另存预训练扩图版，包含第九份权重 `models/ground_prior_v1.pt`。下载的原始纹理、上传图片与单图微调缓存均不会打包。
+
 执行 `python tools/package_project.py --course` 生成 `TextureTiles-PR9-课程完整版.zip`。此模式会加载六份固定材质和高清权重，以及两份独立参考权重并实际推理。程序在临时目录校验压缩包后才替换最终文件。解压后使用 `python tools/verify_delivery.py --test`，具体见[验收指南](../docs/验收指南.md)。
 
 ## 脚本清单

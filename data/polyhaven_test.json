@@ -1,0 +1,114 @@
+[
+  {
+    "id": "grass_path_3",
+    "group": "grass",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grass_path_3/grass_path_3_diff_1k.jpg",
+    "sha256": "71b0a514bbb65a0ec2731e82b6bad0bb3a1e089cb671cf697bfe53f75f5da943"
+  },
+  {
+    "id": "forrest_ground_03",
+    "group": "grass",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forrest_ground_03/forrest_ground_03_diff_1k.jpg",
+    "sha256": "69c3ae8a40c70eecbb312c2ca1044b5dea4f48d37f2a6f84ca7ed56b95f04a7b"
+  },
+  {
+    "id": "muddy_tracks",
+    "group": "soil",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/muddy_tracks/muddy_tracks_diff_1k.jpg",
+    "sha256": "7867c9bfc6f6e85d51debddda3974ed68225e96b2cdb385a5518616102710730"
+  },
+  {
+    "id": "cracked_red_ground",
+    "group": "soil",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cracked_red_ground/cracked_red_ground_diff_1k.jpg",
+    "sha256": "36f41dc2e889c5473c784f3316baf6ac0d4f4e6ad21205781c60e767aa640644"
+  },
+  {
+    "id": "coral_gravel",
+    "group": "stone",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coral_gravel/coral_gravel_diff_1k.jpg",
+    "sha256": "c0516fa92509a2493034bbf2016fbb5ce674f58d529d3ea321181e42951aecf7"
+  },
+  {
+    "id": "rocky_gravel",
+    "group": "stone",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_diff_1k.jpg",
+    "sha256": "96ca2e89a5b5d9413217dddaf6b217afccd2cc5ef39a1dbc2a2939aac4cac38e"
+  },
+  {
+    "id": "coast_sand_05",
+    "group": "sand",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_05/coast_sand_05_diff_1k.jpg",
+    "sha256": "3af6ab9fc565ece74fca08f4daf4ac903dd64e9370f1239176ec68f2f3dcdf6b"
+  },
+  {
+    "id": "damp_beach_sand",
+    "group": "sand",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/damp_beach_sand/damp_beach_sand_diff_1k.jpg",
+    "sha256": "99420d879aa16e6f262a83048bca7cd022e2b41533916d21cb5ccb97b1d3ff0c"
+  },
+  {
+    "id": "concrete_pavement_03",
+    "group": "paving",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement_03/concrete_pavement_03_diff_1k.jpg",
+    "sha256": "0c23759579103fc334bb9211c71fd026322b44fceb9cdeba8f2d7e0b17fefc8e"
+  },
+  {
+    "id": "herringbone_brick_03",
+    "group": "paving",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/herringbone_brick_03/herringbone_brick_03_diff_1k.jpg",
+    "sha256": "6a3e396734b5dc87a4f3c7bd1c6e66a6f0c793e9737a6c71a17c35fc5e866df0"
+  },
+  {
+    "id": "patio_tiles",
+    "group": "tiles",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/patio_tiles/patio_tiles_diff_1k.jpg",
+    "sha256": "bc9a54329dc5b3aa90b388a9b743a50b39f429393537acd63f715aa88e3f72d6"
+  },
+  {
+    "id": "terracotta_floor_tiles",
+    "group": "tiles",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/terracotta_floor_tiles/terracotta_floor_tiles_diff_1k.jpg",
+    "sha256": "966ff423065e4a4ce9490864fba61fdb491985d4a2c60eb2b85181c7e7edcd5d"
+  },
+  {
+    "id": "cobblestone_floor_08",
+    "group": "cobble",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_08/cobblestone_floor_08_diff_1k.jpg",
+    "sha256": "ec131f7a99a1e7f9df25d4725609c55a6dad1df487630685e9a66ecbf41ec33a"
+  },
+  {
+    "id": "cobblestone_large_01",
+    "group": "cobble",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_large_01/cobblestone_large_01_diff_1k.jpg",
+    "sha256": "135e067ac9943b1c3782eae5242bac317725d0885398c94656f4e3b7c21eccf2"
+  },
+  {
+    "id": "denim_fabric_04",
+    "group": "mixed",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric_04/denim_fabric_04_diff_1k.jpg",
+    "sha256": "fc2527c166196684e588ef858daf977285b6701a3c4a68ef71da0c8f01f00263"
+  },
+  {
+    "id": "old_wooden_floor_02",
+    "group": "mixed",
+    "split": "test",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/old_wooden_floor_02/old_wooden_floor_02_diff_1k.jpg",
+    "sha256": "c8ee5ae89179dd787a3c2ccdf1be1cb6bb3f33414bddf68f28d3b75654d58bb5"
+  }
+]

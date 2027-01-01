@@ -23,6 +23,8 @@
 
 地图扩充使用独立的自监督卷积网络，直接从输入图像训练。缓存位于 `results/expansions/models/`，和固定材质的生成器、超分权重分别保存。无需下载任何预训练权重即可使用扩图页。
 
+「预训练微调」另需 `models/ground_prior_v1.pt`，可以从预训练扩图版的权重包提取，也可以按[预训练说明](../docs/pretraining.md)复现。缺少时智能优选会跳过这一项。本次实验权重的 SHA-256 为 `14918fe710d537ceb73e5d7d23e5dda561d3a6ce52b12d801ca166364c73b9a4`。
+
 ## 课程包的八份权重
 
 课程包保留六份贴图与超分权重，并按原训练配置重新生成了两份独立参考权重。核对值见 [PR9 记录](../experiments/validation_pr9.json)。这两份复现文件用于测试独立实现，历史训练记录仍对应原提交。运行 `python tools/package_project.py --course` 会先实际加载模型并推理。

@@ -251,7 +251,8 @@ class TextureHandler(BaseHTTPRequestHandler):
                     name = f'ground_{state["direction"]}_{state["scale"]}x_{state["seed"]}.png'
                     if state.get("validation"):
                         name = f'ground_validation_{state["seed"]}.png'
-                    flags = ("_structure" if state.get("mode") == "structure" else "") + (
+                    flags = {"structure": "_structure", "auto": "_auto",
+                             "pretrained": "_pretrained"}.get(state.get("mode"), "") + (
                         "_pixel" if state.get("pixel") else "")
                     name = name.removesuffix(".png") + flags + ".png"
                     self.send_file(jobs.folder(job) / "map.png",

@@ -15,6 +15,7 @@ from PIL import Image
 from . import config
 from .expansion import decode, expand, layout
 from .expansion_validation import evaluate, split_center
+from .lattice import lattice
 from .structure import continue_structure
 
 
@@ -28,6 +29,7 @@ class Cancelled(Exception):
 
 class ExpansionJobs:
     def __init__(self, root: Path, demo=False):
+        """设置任务保存目录和演示选项，初始化单任务互斥锁及取消信号。"""
         self.root = root
         self.demo = demo
         self.lock = threading.Lock()
@@ -35,6 +37,7 @@ class ExpansionJobs:
         self.stop = threading.Event()
 
     def folder(self, job):
+        """将演示名称或校验后的任务编号解析为本地结果目录。"""
         if job == "demo" and self.demo:
             return config.DATA_DIR / "expansion_demo"
         if job == "validation-demo" and self.demo:
@@ -44,10 +47,12 @@ class ExpansionJobs:
         return self.root / job
 
     def original_path(self, job):
+        """定位任务原图，让验证演示与普通演示共用同一份源文件。"""
         return self.folder("demo" if job == "validation-demo" else job) / "original.png"
 
     def submit(self, raw, direction, scale, seed, *, validate=False, mode="texture", pixel=False):
-        if mode not in ("texture", "structure") or type(pixel) is not bool:
+        """验证上传和参数，准备可见样本并保存原图，在后台启动唯一的扩充任务。"""
+        if mode not in ("texture", "structure", "auto", "pretrained") or type(pixel) is not bool:
             raise ValueError("扩图方式或像素风设置无效。")
         if type(seed) is not int or not 0 <= seed <= config.SEED_MAX:
             raise ValueError("随机种子必须是 0 到 4294967295 的整数。")
@@ -79,6 +84,7 @@ class ExpansionJobs:
             return self.active.copy()
 
     def status(self, job):
+        """优先读取正在运行的任务快照，已结束的任务则从磁盘恢复状态。"""
         path = self.folder(job) / "status.json"
         with self.lock:
             if self.active and self.active["id"] == job:
@@ -88,6 +94,7 @@ class ExpansionJobs:
         raise ValueError("找不到该扩图任务，可能已清理或服务已重启。")
 
     def cancel(self, job):
+        """仅对编号匹配的活动任务设置取消信号，由工作线程在更新进度时响应。"""
         with self.lock:
             if self.active and job == self.active["id"]:
                 self.stop.set()
@@ -95,46 +102,85 @@ class ExpansionJobs:
         raise ValueError("此任务已结束。")
 
     def _run(self, pixels, plan):
+        """尝试所选扩充策略，校验已知像素，按需评估外围，保存结果和最终状态并释放任务。"""
         start = time.monotonic()
         folder = self.folder(self.active["id"])
 
         def update(stage, fraction, **values):
+            """在锁内检查取消信号，再同步更新任务阶段、进度和附加指标。"""
             with self.lock:
                 if self.stop.is_set():
                     raise Cancelled()
                 self.active.update(stage=stage, fraction=round(fraction, 4), **values)
 
-        def learned():
+        def learned(strategy, begin):
+            """按可见图像内容选择缓存或训练单图模型，然后用该模型引导纹理扩充。"""
             import torch
-            from training.expand import STEPS, VERSION, learn
+            from training.expand import STEPS, VERSION, TRANSFER_STEPS, TRANSFER_VERSION, learn
+
+            transfer = strategy == "pretrained"
+            diverse = strategy in ("compact", "pretrained")
+            steps = TRANSFER_STEPS if diverse else STEPS
+            version = TRANSFER_VERSION if transfer else VERSION
 
             def training(history):
-                update("train", .03 + .64 * history[-1][0] / STEPS, loss=history.copy())
+                """把训练步数换算成总任务进度，同时向页面提供损失历史的副本。"""
+                update("train", begin + (.67-begin) * history[-1][0] / steps, loss=history.copy())
 
             def progress(stage, part):
+                """将扩充和修复的局部进度换算到总进度，为自我验证预留评分时间。"""
                 fraction = .24*part if stage == "extend" else .24 + .08*part
                 update(stage, .67 + fraction * (.8 if self.active["validation"] else 1))
 
             device = "cuda" if torch.cuda.is_available() else "cpu"
             torch.set_num_threads(min(torch.get_num_threads(), 4))
-            key = hashlib.sha256(f"{VERSION}-{pixels.shape}".encode() + pixels.tobytes()).hexdigest()
-            update("train", .03, device=device, steps=STEPS, model_version=VERSION, strategy="texture")
-            net, history, cached = learn(pixels, key, self.root / "models" / f"{key}.pt", device, training)
+            # 缓存只依赖模型版本和可见图像，换扩充种子无需重新训练。
+            identity = f"{version}-{steps}-{fingerprint if transfer else 'scratch'}" if diverse else version
+            key = hashlib.sha256(f"{identity}-{pixels.shape}".encode() + pixels.tobytes()).hexdigest()
+            update("train", begin, device=device, steps=steps, model_version=version, strategy=strategy)
+            options = {"prior": prior if transfer else None, "steps": steps} if diverse else {}
+            net, history, cached = learn(pixels, key, self.root / "models" / f"{key}.pt", device, training,
+                                         **options)
             update("extend", .67, cached=cached, loss=history, model=key,
                    training_seconds=round(time.monotonic() - start, 2))
-            return expand(pixels, plan, net, self.active["seed"], progress, pixel=self.active["pixel"])
+            return expand(pixels, plan, net, self.active["seed"], progress,
+                          pixel=self.active["pixel"], multiscale=strategy == "multiscale", diverse=diverse)
 
         outcome = {"stage": "cancelled"}
         try:
             match = None
+            prior = fingerprint = None
+            strategy, begin = "texture", .03
+            if self.active["mode"] in ("auto", "pretrained"):
+                from training.expand import PRIOR, read_prior
+                try:
+                    prior, fingerprint = read_prior(PRIOR)
+                except ValueError as error:
+                    if self.active["mode"] == "pretrained":
+                        outcome = dict(stage="failed", message=str(error))
+                        return
+                if self.active["mode"] == "pretrained":
+                    strategy = "pretrained"
             if self.active["mode"] == "structure":
                 update("detect", .01)
-                match = continue_structure(pixels, plan)
-            if match is None:
-                result = learned()
-            else:
+                match = continue_structure(pixels, plan) or lattice(pixels, plan, pixel=self.active["pixel"])
+            elif self.active["mode"] == "auto":
+                from .adaptive import select
+                update("probe", .01)
+                selection, match = select(pixels, plan, self.active["seed"], self.active["pixel"],
+                                          lambda part: update("probe", .01 + .24*part), prior=prior)
+                strategy, begin = selection["chosen"], .25
+                update("extend", begin, selection=selection, strategy=strategy)
+            if match is not None:
                 result, metadata = match
                 update("extend", .91, **metadata)
+            elif strategy == "directional":
+                from .directional import directional
+                axis = selection["axis"]
+                result = directional(pixels, plan, self.active["seed"], axis, pixel=self.active["pixel"],
+                                     progress=lambda part: update("extend", begin + .66*part, axis=axis))
+            else:
+                result = learned(strategy, begin)
             h, w = pixels.shape[:2]
             if not np.array_equal(result[plan.top:plan.top+h, plan.left:plan.left+w], pixels):
                 raise RuntimeError("原图校验失败。")
