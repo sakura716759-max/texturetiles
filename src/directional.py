@@ -64,6 +64,7 @@ def directional(photo, plan, seed, axis, *, pixel=False, progress=lambda part: N
     import torch
     from torch.nn import functional as F
     from .expansion import Layout
+    from .tracks import direction
 
     if axis == "y":
         flipped = Layout(plan.height, plan.width, plan.top, plan.left)
@@ -74,9 +75,16 @@ def directional(photo, plan, seed, axis, *, pixel=False, progress=lambda part: N
     height, width = plan.height, plan.width
     rng = np.random.default_rng(seed)
     a, b, c = _slope(photo.mean(2))
+    # A stable long displacement and parallel local tangents indicate rigid
+    # stripes. Do not bend lane markings with the natural wood-grain jitter.
+    tangent = direction(photo)
+    rigid = (tangent is not None and not tangent[0] and tangent[2] > .3
+             and abs(tangent[1]-a) < .025 and abs(b)+abs(c) < .035)
+    if rigid:
+        a, b, c = tangent[1], 0., 0.
     keep = np.s_[plan.top:plan.top+h, plan.left:plan.left+w]
-    field = None if pixel else light_field(photo, plan)
-    detail = photo.astype(np.float32) if pixel else photo - field[keep]
+    field = None if pixel or rigid else light_field(photo, plan)
+    detail = photo.astype(np.float32) if field is None else photo - field[keep]
     sigma = max(float(detail.mean(2).std()), 1.)
     signal = torch.from_numpy(detail.transpose(2, 0, 1).copy())[None]
     progress(.1)
@@ -87,7 +95,7 @@ def directional(photo, plan, seed, axis, *, pixel=False, progress=lambda part: N
         return F.interpolate(torch.from_numpy(z), (height, width), mode="bicubic",
                              align_corners=True)[0, 0].numpy()
 
-    jitter = [noise(12, 8), noise(8, 6), noise(15, 8), noise(9, 8), noise(9, 8)]
+    jitter = [] if rigid else [noise(12, 8), noise(8, 6), noise(15, 8), noise(9, 8), noise(9, 8)]
     offsets = []
     for strip, length in ((detail, plan.top), (detail[::-1], height-plan.top-h)):
         # 优先选取足够长且与边缘亮度相近的带，超长画布随后循环反射。
@@ -105,7 +113,7 @@ def directional(photo, plan, seed, axis, *, pixel=False, progress=lambda part: N
         y = np.arange(start, end, dtype=np.float32)[:, None] - plan.top
         dy = y - y.clip(0, h-1)
         smooth_y = np.tanh(abs(dy)/55)**2
-        jx, jy, drift, upper, lower = (z[start:end] for z in jitter)
+        jx, jy, drift, upper, lower = [0.]*5 if rigid else (z[start:end] for z in jitter)
         sx = x - 2*dx + smooth_x*jx*min(10, w/22) + smooth_y*jy*min(16, w/18)
         sx = (w-1) - np.abs(sx % (2*w-2) - (w-1))
         sy = np.broadcast_to(y, sx.shape).copy()
@@ -118,8 +126,8 @@ def directional(photo, plan, seed, axis, *, pixel=False, progress=lambda part: N
         moved = np.where(sy < 0, sy + offsets[0] + smooth_y*upper*min(6, h/30),
                          np.where(sy > h-1, sy - offsets[1] - smooth_y*lower*min(6, h/30), sy))
 
-        def draw(row):
-            grid = np.stack([sx*2/(w-1)-1, row*2/(h-1)-1], -1).astype(np.float32)
+        def draw(row, col=sx):
+            grid = np.stack([col*2/(w-1)-1, row*2/(h-1)-1], -1).astype(np.float32)
             sampled = F.grid_sample(signal, torch.from_numpy(grid)[None],
                                     mode="nearest" if pixel else "bicubic",
                                     padding_mode="reflection", align_corners=True)
@@ -127,6 +135,14 @@ def directional(photo, plan, seed, axis, *, pixel=False, progress=lambda part: N
 
         if pixel:
             result = draw(moved)
+        elif rigid:
+            # Stagger the outer bands along the tangent so isolated details
+            # don't form exact stacks perpendicular to the lane markings.
+            shift = np.where(sy < 0, .61, -.47)*(w-1)
+            column = w-1 - abs((x+shift) % (2*w-2) - (w-1))
+            row = moved + a*(column-sx)
+            fade = np.minimum(distance/6, 1)[..., None]
+            result = (1-fade)*draw(sy) + fade*draw(row, column)
         else:
             fade = np.tanh(distance/12)[..., None]
             texture = (1-fade)*draw(sy) + fade*draw(moved)

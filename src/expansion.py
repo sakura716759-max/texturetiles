@@ -69,12 +69,16 @@ def _cut(cost):
     return path
 
 
-def _choose(source, old, predicted, overlap, has_top, rng, usage, coarse=None, diverse=False):
+def _choose(source, old, predicted, overlap, has_top, rng, usage, coarse=None, diverse=False,
+            alignment=None, guide=None):
     """结合重叠区误差、模型预测和原图区域使用次数，从相近候选中抽取一个原尺寸图块的位置。"""
     h, w = old.shape[:2]
     count = 512
     ys = rng.integers(source.shape[0] - h + 1, size=(count, 1))
     xs = rng.integers(source.shape[1] - w + 1, size=(count, 1))
+    if alignment is not None:
+        from .tracks import candidates
+        distance = candidates(ys, xs, source.shape[0]-h, source.shape[1]-w, *alignment)
 
     def score(y, x, target):
         """在同一组采样点上计算各候选图块与目标颜色的平均平方距离。"""
@@ -89,6 +93,15 @@ def _choose(source, old, predicted, overlap, has_top, rng, usage, coarse=None, d
     y = np.arange(h)
     x = rng.integers(min(3, w - overlap), size=h)
     costs += 1.8 * score(y, x + overlap, predicted[y, x])
+    if alignment is not None:
+        costs += distance*(costs+160)
+    if guide is not None:
+        # Match the expected footprint of the outgoing lanes. This also keeps
+        # an entire intersection from being copied into an empty field.
+        lanes, desired = guide
+        iy, ix = np.ogrid[:h:3, :w:3]
+        patch = lanes[ys[:, None]+iy, xs[:, None]+ix]
+        costs += 240000*np.mean(patch != desired[::3, ::3], axis=(1, 2))
     # Prefer less-used interiors among near-matches. The bounded penalty keeps
     # an excellent edge match competitive even after many passes over a small map.
     short = np.argpartition(costs, 31)[:32]
@@ -106,6 +119,16 @@ def _choose(source, old, predicted, overlap, has_top, rng, usage, coarse=None, d
             costs[short] += 2 * pooled_error(overlap, w)
     by = np.linspace(overlap if has_top else 0, h-1, 5, dtype=int)
     bx = np.linspace(overlap, w-1, 5, dtype=int)
+    if diverse:
+        # A patch matching a uniform verge can still contain half a road or a car.
+        # Penalize large new contrasts unless the incoming edges support them.
+        interior = source[ys[short, None] + by[:, None], xs[short, None] + bx].astype(np.float32)
+        context = old[:, :overlap].reshape(-1, 3)
+        if has_top:
+            context = np.concatenate((context, old[:overlap].reshape(-1, 3)))
+        mean, spread = context.mean(0), context.std(0)
+        excess = np.maximum(0, abs(interior - mean) - 3*spread - 14)
+        costs[short] += 2*(excess**2).mean((1, 2, 3))
     hits = usage[ys[short, None] + by[:, None], xs[short, None] + bx].mean(axis=(1, 2))
     penalty = .9 if diverse else .22
     costs[short] *= 1 + penalty * (hits - hits.min()) / (hits.mean() + 1)
@@ -116,7 +139,8 @@ def _choose(source, old, predicted, overlap, has_top, rng, usage, coarse=None, d
     return np.s_[sy:sy+h, sx:sx+w]
 
 
-def _grow_right(canvas, labels, source, length, model, rng, report, label, usage, multiscale, diverse):
+def _grow_right(canvas, labels, source, length, model, rng, report, label, usage, multiscale, diverse,
+                normal=None, guide=None):
     """从已填好的左侧逐条向右扩充，沿低误差路径拼接图块，并更新来源标签与使用次数。"""
     height, width = canvas.shape[:2]
     # Smaller interiors reduce the size of exact duplicates on large extensions.
@@ -124,6 +148,8 @@ def _grow_right(canvas, labels, source, length, model, rng, report, label, usage
     if diverse:
         # 缩小单次复制的连续区域，给原图边缘和较少使用的图块更多机会。
         side = min(52, max(28, min(source.shape[:2]) // 4))
+    if normal is not None or guide is not None:
+        side = min(side, 36)
     coarse = None
     if multiscale:
         side = min(96, max(36, min(source.shape[:2]) // 2))
@@ -146,7 +172,14 @@ def _grow_right(canvas, labels, source, length, model, rng, report, label, usage
             bottom = min(y + side, height)
             box = np.s_[y:bottom, x-overlap:end]
             old = canvas[box]
-            region = _choose(source, old, prediction[y:bottom], overlap, y > 0, rng, usage, coarse, diverse)
+            alignment = None
+            if normal is not None:
+                nx, ny, origin = normal
+                offset = nx*(x-overlap-start+source.shape[1]) + ny*(y-origin)
+                alignment = nx, ny, offset
+            region = _choose(source, old, prediction[y:bottom], overlap, y > 0, rng, usage,
+                             coarse, diverse, alignment,
+                             (guide[0], guide[1][box]) if guide is not None else None)
             patch = source[region]
             take = np.ones(old.shape[:2], dtype=bool)
             if x == start:
@@ -182,7 +215,13 @@ def _repair(canvas, labels, model, report):
             halo = np.s_[y0:y+394, x0:x+394]
             if labels[box].any():
                 pred = model.restore(canvas[halo], mask[halo])[y-y0:y-y0+384, x-x0:x-x0+384]
-                # Some original grain is useful even at a reconstructed join.
+                # Jagged cuts differ from the straight training masks. Bound corrections
+                # by nearby colour variation to avoid drawing a dark or bright outline.
+                padded = np.pad(canvas[halo], ((1, 1), (1, 1), (0, 0)), mode="edge")
+                local = np.lib.stride_tricks.sliding_window_view(padded, (3, 3), axis=(0, 1))
+                local = local[y-y0:y-y0+384, x-x0:x-x0+384]
+                near = local[mask[box]]
+                pred[mask[box]] = np.clip(pred[mask[box]], near.min((2, 3)), near.max((2, 3)))
                 weight = np.where(mask[box], .78, .55).astype(np.float32)[..., None]
                 restored = canvas[box] + weight * (pred - canvas[box])
                 np.copyto(out[box], restored.round().astype(np.uint8), where=labels[box][..., None] != 0)
@@ -214,7 +253,7 @@ def _soften_jumps(result, photo, plan):
 
 
 def expand(photo, plan, model, seed, progress=lambda stage, fraction: None, *,
-           pixel=False, multiscale=False, diverse=False):
+           pixel=False, multiscale=False, diverse=False, tracks=None, guide=None):
     """旋转画布以复用向右扩充算法，按像素风选项决定是否修缝，最后逐像素核对原图。"""
     h, w = photo.shape[:2]
     top, left = plan.top, plan.left
@@ -245,14 +284,26 @@ def expand(photo, plan, model, seed, progress=lambda stage, fraction: None, *,
             # Only expose the completed rectangle and the side about to be filled.
             frame = np.rot90(canvas[rows], k)
             ids = np.rot90(labels[rows], k)
+            normal = None
+            if tracks is not None:
+                vertical, slope, _ = tracks
+                nx, ny = (1., -slope) if vertical else (-slope, 1.)
+                normal = ((nx, ny, 0), (ny, -nx, plan.width-right),
+                          (-nx, -ny, 0), (-ny, nx, left))[k]
+            lanes = None if guide is None else (np.rot90(guide[top:bottom, left:right], k),
+                                                np.rot90(guide[rows], k))
             last = _grow_right(frame, ids, np.rot90(photo, k), length, model, rng, grow, last,
-                               np.rot90(usage, k), multiscale, diverse)
+                               np.rot90(usage, k), multiscale, diverse, normal, lanes)
     done = 0
     if pixel:
         # All selected patches already use source colors. Never interpolate them.
         result = canvas
     else:
         result = _repair(canvas, labels, model, repair)
+    if guide is not None:
+        from .verges import align_shoulders
+        align_shoulders(result, photo, guide, plan, pixel)
+    if not pixel:
         _soften_jumps(result, photo, plan)
     if np.array_equal(photo, np.broadcast_to(photo[..., :1], photo.shape)):
         result[:] = result.mean(axis=2, keepdims=True, dtype=np.float32).round().astype(np.uint8)

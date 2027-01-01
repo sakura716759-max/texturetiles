@@ -7,6 +7,8 @@ from .expansion import Layout, expand
 from .expansion_validation import make_scorer
 from .lattice import lattice
 from .structure import continue_structure
+from .tracks import direction
+from .verges import verges
 
 PROBE_STEPS = 16
 
@@ -110,7 +112,21 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
     candidates = []
     if geometry is not None:
         result, info = geometry
-        candidates.append(score(info["strategy"], result))
+        row = score(info["strategy"], result)
+        if "fit_iou" in info:
+            from .road import _segment
+            # A narrow trial can hide a broken road far from the join. Check
+            # the entire road silhouette on the unseen strip, not just colour.
+            colors = center.astype(np.float32)
+            actual = _segment(region, colors)
+            predicted = _segment(result, colors)
+            if actual is not None and predicted is not None:
+                def border(mask):
+                    mask[trial.top:trial.top+len(center), trial.left:trial.left+center.shape[1]] = False
+                    return mask
+                a, b = border(actual[0]), border(predicted[0])
+                row["road_iou"] = round(float((a & b).sum()/max(1, (a | b).sum())), 4)
+        candidates.append(row)
     # 小于 64 的训练中心仅对自身做反射填充，不读试验圈。
     h, w = center.shape[:2]
     training = np.pad(center, ((0, max(0, 64-h)), (0, max(0, 64-w)), (0, 0)), mode="reflect")
@@ -123,13 +139,22 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
         tuned, _ = fit(training, "cpu", lambda log: progress(.28 + .17*log[-1][0]/PROBE_STEPS),
                        steps=PROBE_STEPS, prior=prior)
         models.append(("pretrained", tuned))
+    alignment = direction(center)
+    guided_net = tuned if prior is not None else net
+    lanes = verges(center, trial)
+    if lanes is not None:
+        models.append(("lanes", guided_net))
+    if alignment is not None and abs(alignment[1]) >= .18:
+        models.append(("tracks", guided_net))
     for index, (name, model) in enumerate(models):
         def advance(stage, fraction):
             step = .8*fraction if stage == "extend" else .8+.2*fraction
             progress(.45 + .4*(index+step)/len(models))
 
         prediction = expand(center, trial, model, seed, advance, pixel=pixel,
-                            multiscale=name == "multiscale", diverse=name in ("compact", "pretrained"))
+                            multiscale=name == "multiscale", diverse=name in ("compact", "pretrained", "tracks", "lanes"),
+                            tracks=alignment if name == "tracks" else None,
+                            guide=lanes[0] if name == "lanes" else None)
         candidates.append(score(name, prediction))
     if axis:
         prediction = directional(center, trial, seed, axis, pixel=pixel,
@@ -137,11 +162,38 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
         candidates.append(score("directional", prediction))
     progress(.96)
     candidates.sort(key=lambda row: row["error"])
+    # Prefer a verified through road. For oblique lines with close scores,
+    # alignment is more informative than a small difference in seam colour.
+    limit = candidates[0]["error"] * 1.15
+    def priority(row):
+        if row.get("road_iou", 0) >= .93:
+            return 0
+        if row["method"] in ("tracks", "lanes") and row["error"] <= limit:
+            return 1
+        return 2
+    candidates.sort(key=priority)
     report = dict(kind=kind, axis=axis, size=[trial.width, trial.height], center=[w, h],
                   pixels=count, steps=PROBE_STEPS, candidates=candidates)
     match = None
     for entry in candidates:
         winner = entry["method"]
+        if winner == "lanes":
+            final = verges(photo, plan)
+            if final is not None:
+                break
+            entry["rejected"] = True
+            continue
+        if winner == "tracks":
+            detected = direction(photo)
+            if detected is not None:
+                def angle(params):
+                    vertical, slope, _ = params
+                    return np.arctan2(1, slope) if vertical else np.arctan(slope)
+                if abs(np.sin(angle(alignment) - angle(detected))) < .1:
+                    report["tracks"] = list(detected)
+                    break
+            entry["rejected"] = True
+            continue
         if winner in ("texture", "multiscale", "compact", "pretrained", "directional"):
             break
         # 内部规则不一定覆盖整幅图。完整样本复核不通过时改取下一名。

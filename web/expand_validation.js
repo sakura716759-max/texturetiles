@@ -66,7 +66,7 @@ const validationView = (() => {
     const {scores, seed, size, plan} = job;
     const groups = scores.methods;
     const geometric = structureOptions.geometric(job);
-    const extended = ["directional", "multiscale", "compact", "pretrained"].includes(job.strategy);
+    const extended = ["directional", "multiscale", "compact", "pretrained", "tracks", "lanes"].includes(job.strategy);
     const third = geometric ? "结构延续" : extended ? structureOptions.names[job.strategy] : null;
     const labels = methods.map(([key, name]) => [key, key === "ai" && third ? third : name]);
     const detector = scores.repeat_method === "sliding-8-v2" ? "逐像素滑窗" : "旧版固定网格";

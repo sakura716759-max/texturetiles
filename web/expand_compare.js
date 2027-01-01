@@ -244,6 +244,12 @@ const mapComparison = (() => {
       } else if (key === "ai" && job.strategy === "multiscale") {
         name = "多尺度拼接";
         description = "同时匹配颗粒和局部平均颜色，" + (job.pixel ? "保留原色。" : "用模型修复接缝。");
+      } else if (key === "ai" && job.strategy === "lanes") {
+        name = structureOptions.names.lanes;
+        description = "估计边界处的道路方向和宽度，引导选块。";
+      } else if (key === "ai" && job.strategy === "tracks") {
+        name = structureOptions.names.tracks;
+        description = "沿估计的斜向纹路选块，减少线条错位与平行副本。";
       } else if (key === "ai" && ["compact", "pretrained"].includes(job.strategy)) {
         name = structureOptions.names[job.strategy];
         description = (job.strategy === "pretrained" ? "微调通用模型" : "只用当前图片训练") +

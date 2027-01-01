@@ -146,6 +146,19 @@ def _junction(mask):
     return band, dict(strategy="junction", arms=count, widths=[x1-x0+1, y1-y0+1])
 
 
+def _donors(mask):
+    # Only use blocks lying wholly inside one class. Thin markings may
+    # require small blocks but should never pick up a piece of the verge.
+    integral = np.pad(mask, ((1, 0), (1, 0))).cumsum(0, dtype=np.int32).cumsum(1, dtype=np.int32)
+    for side in (8, 4):
+        count = (integral[side:, side:] - integral[side:, :-side]
+                 - integral[:-side, side:] + integral[:-side, :-side])
+        valid = np.nonzero(count == side**2)
+        if len(valid[0]) >= 24:
+            return side, valid
+    return 1, np.nonzero(mask)
+
+
 def continue_road(source, sample, plan):
     """Reject ambiguous fits before painting the requested canvas."""
     segmented = _segment(source, sample)
@@ -156,6 +169,9 @@ def continue_road(source, sample, plan):
     fit = _straight(mask) if noisy else None
     fit = fit or _junction(mask) or _curve(mask) or _curve(mask, vertical=True)
     if fit is None:
+        from .road_shapes import extended_shape
+        fit = extended_shape(mask)
+    if fit is None:
         return None
     band, metadata = fit
     h, w = mask.shape
@@ -165,9 +181,8 @@ def continue_road(source, sample, plan):
         if iou < .96:
             return None
         metadata["fit_iou"] = round(iou, 4)
-    # Sample genuine RGB triplets inside each class. Exclude segmentation
-    # outliers so that a stray bright pixel cannot become a new marking.
-    pools = [source[~known & ~mask], source[known & mask]]
+    # Keep local grain, which independent colour draws turn into white noise.
+    pools = [_donors(~known & ~mask), _donors(known & mask)]
     result = np.empty((plan.height, plan.width, 3), np.uint8)
     rng = np.random.default_rng(716)
     x = np.arange(plan.width) - plan.left
@@ -175,6 +190,22 @@ def continue_road(source, sample, plan):
         block = result[start:start+128]
         y = np.arange(start, start+len(block))[:, None] - plan.top
         road = band(x, y)
-        for region, pool in zip((~road, road), pools):
-            block[region] = pool[rng.integers(len(pool), size=region.sum())]
+        for region, (side, (ys, xs)) in zip((~road, road), pools):
+            iy, ix = np.nonzero(region)
+            cells = ((len(block)+side-1)//side, (plan.width+side-1)//side)
+            choices = rng.integers(len(ys), size=cells)[iy//side, ix//side]
+            block[region] = source[ys[choices]+iy%side, xs[choices]+ix%side]
+        if metadata["strategy"] == "road":
+            # Along a straight road, reuse the same transverse position to
+            # preserve the different textures of shoulders and road centre.
+            dx, dy = metadata["vector"]
+            vertical = abs(dy) > abs(dx)
+            u, v, length, slope = ((y, x, h, dx/dy) if vertical else (x, y, w, dy/dx))
+            t = length-1-abs(u % (2*length-2)-(length-1))
+            across = np.rint(v+(t-u)*slope).astype(int)
+            sy, sx = np.broadcast_arrays(t, across) if vertical else np.broadcast_arrays(across, t)
+            i, j = np.nonzero(road & (sx >= 0) & (sx < w) & (sy >= 0) & (sy < h))
+            valid = mask[sy[i, j], sx[i, j]]
+            i, j = i[valid], j[valid]
+            block[i, j] = source[sy[i, j], sx[i, j]]
     return result, metadata

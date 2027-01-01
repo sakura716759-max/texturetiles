@@ -118,8 +118,8 @@ class ExpansionJobs:
             import torch
             from training.expand import STEPS, VERSION, TRANSFER_STEPS, TRANSFER_VERSION, learn
 
-            transfer = strategy == "pretrained"
-            diverse = strategy in ("compact", "pretrained")
+            transfer = strategy == "pretrained" or (strategy in ("tracks", "lanes") and prior is not None)
+            diverse = strategy in ("compact", "pretrained", "tracks", "lanes")
             steps = TRANSFER_STEPS if diverse else STEPS
             version = TRANSFER_VERSION if transfer else VERSION
 
@@ -143,8 +143,13 @@ class ExpansionJobs:
                                          **options)
             update("extend", .67, cached=cached, loss=history, model=key,
                    training_seconds=round(time.monotonic() - start, 2))
-            return expand(pixels, plan, net, self.active["seed"], progress,
-                          pixel=self.active["pixel"], multiscale=strategy == "multiscale", diverse=diverse)
+            guide = None
+            if strategy == "lanes":
+                from .verges import verges
+                guide, _ = verges(pixels, plan)
+            return expand(pixels, plan, net, self.active["seed"], progress, guide=guide,
+                          pixel=self.active["pixel"], multiscale=strategy == "multiscale", diverse=diverse,
+                          tracks=selection["tracks"] if strategy == "tracks" else None)
 
         outcome = {"stage": "cancelled"}
         try:

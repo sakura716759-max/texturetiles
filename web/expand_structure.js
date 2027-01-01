@@ -5,13 +5,15 @@ const structureOptions = (() => {
   const names = {
     texture:"自然纹理", pretrained:"预训练微调", compact:"小块拼接", multiscale:"多尺度拼接", directional:"沿纹路扩图", periodic:"周期排列",
     linear:"直线平移", road:"直路延续", curve:"弯道延续", junction:"路口延续",
+    wave:"S 形弯道", crossing:"斜交路口", tracks:"沿斜线拼接", lanes:"道路出口引导",
     pattern:"重复图案", grid:"规则格纹", paving:"透视铺砖", skew:"斜向重复"
   };
   const kinds = {...names, horizontal:"横向长纹", vertical:"纵向长纹", grass:"草地类纹理",
     gravel:"碎石类纹理", texture:"自然颗粒", flat:"低对比纹理"};
   // 判断本次扩充是否实际采用了几何延续策略。
   function geometric(job) {
-    return ["periodic", "linear", "road", "curve", "junction", "pattern", "grid", "paving", "skew"].includes(job?.strategy);
+    return ["periodic", "linear", "road", "curve", "junction", "wave", "crossing",
+            "pattern", "grid", "paving", "skew"].includes(job?.strategy);
   }
 
   // 将后端识别结果转换为方法说明，指出未识别时使用的纹理扩充。
@@ -21,7 +23,7 @@ const structureOptions = (() => {
     if (job.strategy === "pattern" || job.strategy === "grid") return names[job.strategy] + " · " + job.period.join(" × ") + " px";
     if (job.strategy === "directional") return (job.axis === "x" ? "横向" : "纵向") + "纹路延续";
     if (job.strategy === "multiscale") return "AI 多尺度拼接";
-    if (["compact", "pretrained"].includes(job.strategy)) return names[job.strategy];
+    if (["compact", "pretrained", "wave", "crossing", "tracks", "lanes"].includes(job.strategy)) return names[job.strategy];
     if (job.strategy === "periodic") return "砖格周期 " + job.period.join(" × ");
     if (job.strategy === "linear") return "直线步长 (" + job.vector.join(", ") + ")";
     if (job.strategy === "road") return "带噪直路 · 宽 " + job.band_width + " px";

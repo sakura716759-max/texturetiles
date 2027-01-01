@@ -94,7 +94,8 @@ function showSelection(job) {
     row.classList.toggle("chosen", chosen);
     const th = document.createElement("th");
     th.scope = "row";
-    th.textContent = names[candidate.method] + (chosen ? " · 已选" : candidate.rejected ? " · 复核未通过" : "");
+    th.textContent = names[candidate.method] + (chosen ? " · 已选" : candidate.rejected ? " · 复核未通过" : "") +
+      (candidate.road_iou == null ? "" : " · 试扩路面重合度 " + (100*candidate.road_iou).toFixed(1) + "%");
     row.append(th);
     for (const key of ["error", "mae", "structure", "color", "gradient", "seam", "continuity", "repeat"]) {
       row.insertCell().textContent = candidate[key] == null ? "—" :
@@ -190,7 +191,8 @@ function readings(job) {
   if (done && structureOptions.geometric(job)) {
     if (job.fit_iou != null) {
       const description = job.strategy === "curve" ? "沿二次曲线延伸，远处转为切线。" :
-        job.strategy === "junction" ? "沿已有的 " + job.arms + " 个出口延伸。" :
+        job.strategy === "wave" ? "根据可见弯道估计波长并延伸中心线。" :
+        ["junction", "crossing"].includes(job.strategy) ? "沿已有的 " + job.arms + " 个出口延伸。" :
         "按方向 (" + job.vector.join(", ") + ") 延伸。";
       el("trainingNote").textContent = description +
         "路面和背景分别取色，无需训练。已知区拟合度 " + (job.fit_iou*100).toFixed(1) +
@@ -212,7 +214,7 @@ function readings(job) {
   }
   el("trainingNote").textContent = done ?
     (isDemo(job.id) ? "示例训练记录" : job.cached ? "已复用权重，曲线来自首次训练" : "已保存专属权重") +
-      (job.strategy === "pretrained" ? " · 预训练微调" : job.model_version === "ground-fill-v2" ? " · 多尺度训练" : " · 旧版单尺度") +
+      (job.model_version === "ground-fill-transfer-v1" ? " · 预训练微调" : job.model_version === "ground-fill-v2" ? " · 多尺度训练" : " · 旧版单尺度") +
       " · " + (job.seconds ?? job.training_seconds) + " 秒" :
     job?.stage === "probe" ? "正在用样本的一部分试扩，临时模型不会覆盖正式权重。" :
     job && !finished(job) ? "任务在本机运行，刷新此页可恢复进度。" :
