@@ -23,6 +23,10 @@ Thumbs.db
 
 # Runtime outputs, logs and screenshots
 results/
+/delivery-manifest.json
+/pip-build-tracker-*/
+/pip-ephem-wheel-cache-*/
+/pip-install-*/
 *.log
 *.tmp
 *.bak

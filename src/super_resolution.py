@@ -78,7 +78,7 @@ def reference_hash(material):
 
 @lru_cache(maxsize=2)
 def load_sr(material="gravel"):
-    """校验权重版本与参考照片摘要，在 CPU 上构建并缓存对应材质的推理模型。"""
+    """校验权重版本与参考照片摘要，在选定设备上缓存对应材质的推理模型。"""
     data = torch.load(sr_checkpoint(material), map_location="cpu", weights_only=True)
     if data["version"] != sr_version(material) or data["reference_sha256"] != reference_hash(material):
         raise ValueError("高清权重版本或参考照片不匹配")

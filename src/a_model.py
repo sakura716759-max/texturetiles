@@ -34,7 +34,7 @@ def check_pair(first, second):
 
 @lru_cache(maxsize=4)
 def load_model(mode, material="gravel"):
-    """核对权重中的模式、版本与训练图摘要，加载并缓存 CPU 推理网络和训练设置。"""
+    """核对权重中的模式、版本与训练图摘要，在选定设备上缓存推理网络和训练设置。"""
     path = checkpoint(mode, material)
     if not path.is_file():
         raise FileNotFoundError(f"缺少 models/{path.name}，请解压权重或执行 python -m training.train --material {material}")
