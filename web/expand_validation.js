@@ -95,7 +95,8 @@ const validationView = (() => {
       for (const [id, name] of labels) {
         table.push([name, geometric ? "" : seed, plan.width, plan.height, ...size, scores.pixels, scores.reference_repeat,
           ...fields.map(field => groups[id][field]), detector,
-          geometric || job.strategy === "directional" ? "未训练" : job.model_version ?? "ground-fill-v1",
+          [geometric || job.strategy === "directional" ? "无需单图训练" : job.model_version ?? "ground-fill-v1",
+           id === "ai" && job.refinement?.pixels ? job.refinement.version : ""].filter(Boolean).join(" + "),
           job.strategy ?? "texture", job.pixel ? "开启" : "关闭",
           id === "ai" ? job.fit_iou ?? "" : "", id === "ai" ? job.band_width ?? "" : "",
           id === "ai" ? job.axis ?? "" : "", id === "ai" ? job.arms ?? "" : ""]);

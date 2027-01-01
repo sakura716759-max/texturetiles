@@ -25,6 +25,12 @@
 
 「预训练微调」另需 `models/ground_prior_v1.pt`，可以从预训练扩图版的权重包提取，也可以按[预训练说明](../docs/pretraining.md)复现。缺少时智能优选会跳过这一项。本次实验权重的 SHA-256 为 `14918fe710d537ceb73e5d7d23e5dda561d3a6ce52b12d801ca166364c73b9a4`。
 
+## 可选的扩图接缝修复
+
+将 `ground_seams_v1.pt` 放在 `models/` 下。智能优选和预训练微调会按需处理新增区域的接缝。单步 PPO 策略在保留原样、调色、GAN 修复和减半修复之间选择。像素风保色模式跳过这一步。缺少该权重时，扩图仍可运行。
+
+复现时先运行 `python -m training.train_seam --download` 校验和补齐素材，再运行 `python -m training.train_seam` 训练。训练脚本在[原有清单](../docs/pretraining.md)基础上加入[额外纹理](../data/seam_textures.json)，按原图划分为 320 张训练图、20 张验证图和 28 张测试图。发布包中的接缝权重 SHA-256 为 `2810c668c0099407cabebc21c596b5371b9d2a031dcf993792d60d6e8463da24`。
+
 ## 课程包的八份权重
 
 课程包保留六份贴图与超分权重，并按原训练配置重新生成了两份独立参考权重。核对值见 [PR9 记录](../experiments/validation_pr9.json)。这两份复现文件用于测试独立实现，历史训练记录仍对应原提交。运行 `python tools/package_project.py --course` 会先实际加载模型并推理。

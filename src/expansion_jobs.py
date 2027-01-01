@@ -186,6 +186,12 @@ class ExpansionJobs:
                                      progress=lambda part: update("extend", begin + .66*part, axis=axis))
             else:
                 result = learned(strategy, begin)
+            if (self.active["mode"] in ("auto", "pretrained") and not self.active["pixel"]
+                    and strategy not in ("periodic", "linear", "pattern", "skew", "wrap")):
+                from .seam_refiner import refine
+                result, details = refine(result, pixels, plan)
+                if details:
+                    update("restore", .925 if self.active["validation"] else .995, refinement=details)
             h, w = pixels.shape[:2]
             if not np.array_equal(result[plan.top:plan.top+h, plan.left:plan.left+w], pixels):
                 raise RuntimeError("原图校验失败。")

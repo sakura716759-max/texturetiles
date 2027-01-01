@@ -63,6 +63,8 @@ def main():
         patterns += COURSE + WEIGHTS
         if args.pretrained:
             patterns += (PRIOR_FILE,)
+            if (ROOT / "models/ground_seams_v1.pt").is_file():
+                patterns += ("models/ground_seams_v1.pt",)
     if args.grass:
         patterns += ("models/grass_zeros.pt", "models/grass_circular.pt", "experiments/training/grass/*")
         if args.hd:

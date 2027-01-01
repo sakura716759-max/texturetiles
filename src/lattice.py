@@ -3,10 +3,64 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 
+def seamless(photo):
+    """Check whether one complete tile has been supplied, with no second copy."""
+    if min(photo.shape[:2]) < 96:
+        return False
+    for side in (photo, photo.swapaxes(0, 1)):
+        rgb = side[:, ::max(1, side.shape[1]//256)].astype(np.float32)
+        for gap in (1, 2, 4, 8):
+            normal = np.abs(rgb[gap:]-rgb[:-gap]).mean()
+            crossing = np.abs(rgb[:gap]-rgb[-gap:]).mean()
+            if normal < 2 or abs(crossing-normal) > .18*normal:
+                return False
+            if gap == 1:
+                base = normal
+        # Independent noise and isolated markings do not establish a period.
+        if normal < 1.22*base:
+            return False
+    return True
+
+
+def wrap(photo, plan):
+    y = (np.arange(plan.height)-plan.top) % len(photo)
+    x = (np.arange(plan.width)-plan.left) % photo.shape[1]
+    return photo[y[:, None], x]
+
+
+def _mosaic_period(side):
+    """Distinguish the spacing of pale grout from the repeat of the coloured cells."""
+    # Bright joints have little variation along their length. Only use narrow
+    # ridges that recur across most of the image, in both orientations.
+    profile = side.mean(0) - .25*side.std(0)
+    ridge = profile - np.maximum(np.roll(profile, 6), np.roll(profile, -6))
+    ridge[:6] = ridge[-6:] = 0
+    mask = (ridge > max(2., .12*profile.std())) & (profile >= np.percentile(profile, 88))
+    runs = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)
+    centers = np.array([.5*(i+j-1) for i, j in runs if 1 <= j-i <= 7])
+    if len(centers) < 4 or np.ptp(centers) < .54*len(profile):
+        return None
+    pitch = np.polyfit(np.arange(len(centers)), centers, 1)[0]
+    if pitch < 14 or np.max(abs(np.diff(centers)-pitch)) > .10*pitch:
+        return None
+    # Compare colours away from grain. A single small tile is seldom the
+    # whole motif. Reject inferred repeats with almost no visible overlap.
+    smoothed = np.asarray(Image.fromarray(side.astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(2)), np.float32)
+    bound = max(1.5, .23*smoothed.std())
+    for k in range(1, int(len(profile)/pitch)+1):
+        step = round(k*pitch)
+        if len(profile)-step < .24*pitch:
+            break
+        if abs(smoothed[:, step:]-smoothed[:, :-step]).mean() < bound:
+            return step
+    return None
+
+
 def _period(data):
     """高通图逐行自相关，同时检查纹理和边缘强度的重复。"""
     w = data.shape[1]
-    if w < 64 or data.std() < 2:
+    if w < 64 or data.std() < .9:
         return None
     scores = []
     for values in (data, np.abs(data)):
@@ -24,8 +78,21 @@ def _period(data):
         return None
     if score[best] < .55:
         # 自然颗粒只有很短的相关长度，要求重复峰相对两侧明显突出。
-        if best > w//2 or score[best] - .5*(score[best-6]+score[best+6]) < .04:
+        # A small overlapping tail can dominate the correlation. Restrict weak
+        # detections to lags supported by at least half the image.
+        if best > w//2:
+            best = 12 + np.argmax(score[12:w//2+1])
+        if (score[best] < .08 or min(s[best] for s in scores) < .055
+                or score[best] - .5*(score[best-6]+score[best+6]) < .04):
             return None
+        for divisor in (3, 2):
+            j = round(best/divisor)
+            if j >= 12:
+                peak = j-1 + np.argmax(score[j-1:j+2])
+                if (score[peak] >= max(.08, .82*score[best])
+                        and min(s[peak] for s in scores) > .055):
+                    best = peak
+                    break
     return int(best), float(score[best])
 
 
@@ -43,7 +110,7 @@ def _skew(photo, plan):
     corr = np.roll(corr, w, 1) / np.maximum(area, 1) / max((z*z).sum(2).mean(), 1)
     corr[(area < .06*h*w) | (xx*xx+yy*yy < 24**2)] = 0
     peaks = []
-    for _ in range(12):
+    for _ in range(20):
         j, i = np.unravel_index(corr.argmax(), corr.shape)
         if corr[j, i] < .7:
             break
@@ -56,7 +123,9 @@ def _skew(photo, plan):
             peaks.append((float(err), dx, dy))
     if len(peaks) < 2:
         return None
-    peaks.sort()
+    # Short fundamental translations sometimes have slightly more noise than
+    # their double. A double period can leave entire phases unobserved.
+    peaks.sort(key=lambda t: t[0]+.09*np.log(np.hypot(*t[1:])))
     _, ax, ay = peaks[0]
     for _, bx, by in peaks[1:]:
         det = abs(ax*by-ay*bx)
@@ -142,6 +211,38 @@ def _grid_sample(photo, x, y, px, py, plan):
     return result
 
 
+def _lighting(result, photo, px, py, plan):
+    """Reduce repeated shadow bands while preserving local mortar and surface grain."""
+    h, w = photo.shape[:2]
+    if h < 4*py or w < 4*px or min(px, py) < 20:
+        return
+
+    def smooth(data):
+        return np.asarray(Image.fromarray(data).filter(ImageFilter.BoxBlur(
+            (px*.5, py*.5))).filter(ImageFilter.BoxBlur((px*.3, py*.3))))
+
+    light = smooth(photo)
+    brightness = light[::8, ::8].mean(2)
+    if np.ptp(np.percentile(brightness, (5, 95))) < 26:
+        return
+    # Follow the local illumination along each edge. Beyond one pitch,
+    # gradually return to the mean exposure of the material.
+    rendered = smooth(result)
+    base = light.mean((0, 1), dtype=np.float32)
+    x = np.arange(plan.width)-plan.left
+    col = x.clip(0, w-1)
+    for start in range(0, plan.height, 128):
+        view = result[start:start+128]
+        y = (np.arange(len(view))+start-plan.top)[:, None]
+        row = y.clip(0, h-1)
+        distance = np.hypot((x-col)/px, (y-row)/py).astype(np.float32)[..., None]
+        target = light[row, col].astype(np.float32)
+        target += (base-target)*(1-np.exp(-distance*.45))
+        change = (target-rendered[start:start+len(view)]).clip(-48, 48)
+        change *= .85*np.minimum(distance*3, 1)
+        view[:] = np.rint(view+change).clip(0, 255).astype(np.uint8)
+
+
 def _blend_border(result, photo, plan):
     """在未知侧过渡同一块砖的亮度，保留原图区域。"""
     def blend(strip, end):
@@ -173,23 +274,35 @@ def _blend_border(result, photo, plan):
 def lattice(photo, plan, *, pixel=False):
     """先寻找可直接跨边界复用的双轴图案，找不到再检查斜铺砖。"""
     gray = Image.fromarray(photo).convert("L")
+    tone = np.asarray(gray, np.float32)
+    if min(gray.size) >= 96 and tone.mean() > 160 and 4 < tone.std() < 32:
+        mx, my = _mosaic_period(tone), _mosaic_period(tone.T)
+        if mx and my:
+            x = _indices(photo, mx, plan.width, plan.left, True)
+            y = _indices(photo.swapaxes(0, 1), my, plan.height, plan.top, True)
+            return photo[y[:, None], x], dict(strategy="pattern", period=[mx, my])
     high = np.asarray(gray, np.float32) - np.asarray(gray.filter(ImageFilter.GaussianBlur(7)))
     px, py = _period(high), _period(high.T)
-    if px and py:
-        exact = min(px[1], py[1]) >= .55
-        x = _indices(photo, px[0], plan.width, plan.left, exact)
-        y = _indices(photo.swapaxes(0, 1), py[0], plan.height, plan.top, exact)
-        result = photo[y[:, None], x] if exact else _grid_sample(photo, x, y, px[0], py[0], plan)
-        if not exact and not pixel:
-            _blend_border(result, photo, plan)
-        return result, dict(strategy="pattern" if exact else "grid", period=[px[0], py[0]])
-    if max((pair[1] for pair in (px, py) if pair), default=0) > .28:
+    # High-pass edges can repeat before the corresponding colour arrangement
+    # repeats (e.g. alternating diamonds). Verify a colour translation first.
+    axial = max((pair[1] for pair in (px, py) if pair), default=0)
+    exact = bool(px and py and min(px[1], py[1]) >= .55)
+    if not exact and (axial > .28 or (min(gray.size) >= 96 and high.std() > 2 and
+                                      np.asarray(gray.filter(ImageFilter.GaussianBlur(3))).std() > 32)):
         match = _skew(photo, plan)
         if match:
             if not pixel:
                 _blend_border(match[0], photo, plan)
             return match
-    if min(photo.shape[:2]) < 180 or high.std() < 8:
+    if px and py:
+        x = _indices(photo, px[0], plan.width, plan.left, exact)
+        y = _indices(photo.swapaxes(0, 1), py[0], plan.height, plan.top, exact)
+        result = photo[y[:, None], x] if exact else _grid_sample(photo, x, y, px[0], py[0], plan)
+        if not exact and not pixel:
+            _lighting(result, photo, px[0], py[0], plan)
+            _blend_border(result, photo, plan)
+        return result, dict(strategy="pattern" if exact else "grid", period=[px[0], py[0]])
+    if min(photo.shape[:2]) < 128 or high.std() < 6:
         return None
     match = _paving(photo, plan, np.clip((-high-18)/48, 0, 1), pixel)
     if match and not pixel:
@@ -219,11 +332,34 @@ def _joints(dark):
         return None
     strongest, _, main = max(peaks)
     hits = []
+    strengths = strength
     for strength, pos, slope in sorted(peaks, reverse=True):
-        if strength < .5*strongest or abs(slope-main) > .34:
+        if strength < (.5 if len(hits) >= 2 else .42)*strongest or abs(slope-main) > .34:
             continue
         if all(abs(pos-other[0]) > 24 for other in hits):
             hits.append((pos, slope))
+    if len(hits) == 1:
+        # A second joint can be clipped to a short segment near a corner.
+        # Normalize its votes by the visible length, with a support floor.
+        anchor, tilt = hits[0]
+        candidates = []
+        for slope in np.linspace(tilt-.22, tilt+.22, 65):
+            if abs(slope) < .25:
+                continue
+            idx = np.rint(y-slope*(x-w/2)).astype(int)+w
+            line = np.bincount(idx, weights=strengths, minlength=h+2*w)
+            line = np.convolve(line, [.55, 1, 1, .55], "same")
+            line -= .5*(np.roll(line, -6)+np.roll(line, 6))
+            at = np.arange(len(line))-w-h/2
+            cover = .5 + (h*.5-abs(at))/(w*abs(slope))
+            valid = (cover > .08) & (cover < .48) & (abs(at-anchor) > .45*h)
+            votes = np.where(valid, line/np.maximum(.15, cover), 0)
+            best = votes.argmax()
+            candidates.append((votes[best], at[best], slope))
+        if candidates:
+            value, pos, slope = max(candidates)
+            if value > max(.60, .55*strongest):
+                hits.append((pos, slope))
     if len(hits) < 2 or abs(hits[0][0]-hits[1][0]) < 40:
         return None
     coords, slopes = np.asarray(hits).T
@@ -253,6 +389,14 @@ def _paving(photo, plan, dark, pixel):
 
     def spacing(coords, change):
         points = np.sort(coords/(1+change*coords))
+        # Reject one spurious joint only if the rest form a well-supported grid.
+        if len(points) >= 4:
+            gaps = np.diff(points)
+            if np.max(abs(gaps/np.median(gaps)-1)) > .15:
+                def spread(series):
+                    steps = np.diff(series)
+                    return np.max(abs(steps/np.median(steps)-1))
+                points = min((np.delete(points, i) for i in range(len(points))), key=spread)
         pitch = np.median(np.diff(points))
         if pitch < 36 or np.max(abs(np.diff(points)/pitch-1)) > .15:
             return None
@@ -284,13 +428,25 @@ def _paving(photo, plan, dark, pixel):
         colors[i, j] = photo[::3, ::3][keys == key].mean(0)
         if sx.min() >= 0 and sx.max() < w and sy.min() >= 0 and sy.max() < h:
             donors.append((i, j))
-    if not donors:
+    partial = not donors
+    alternates = []
+    if partial:
         # 小图有时刚好裁掉一块砖的角，允许仅缺少少量边角的样本。
         for i, j in colors:
             sx, sy = invert(i+np.array([.08, .92, .08, .92]), j+np.array([.08, .08, .92, .92]))
             if sx.min() >= 0 and sx.max() < w and sy.min() >= 0 and sy.max() < h:
                 donors.append((i, j))
+        # For a tightly cropped oblique brick, each instance may be missing a
+        # different corner. Only combine them if the missing phases are visible.
+        fy, fx = np.mgrid[0:1:16j, 0:1:28j]
+        cover = {}
+        for i, j in colors:
+            sx, sy = invert(i+fx, j+fy)
+            cover[i, j] = (sx >= 0) & (sx < w) & (sy >= 0) & (sy < h)
+        alternates = sorted(cover, key=lambda key: -cover[key].mean())[:6]
         if not donors:
+            donors = [key for key in alternates if cover[key].mean() >= .86]
+        if not donors or np.logical_or.reduce([cover[key] for key in alternates]).mean() < .99:
             return None
 
     # 一次只处理一条带，避免构造整幅画布的双精度坐标阵列。
@@ -312,7 +468,27 @@ def _paving(photo, plan, dark, pixel):
                     correction[mask] = (color-colors[donors[donor]]).clip(-52, 52)
         di, dj = np.asarray(donors)[index].transpose(2, 0, 1)
         xx, yy = invert(uu-i+di, vv-j+dj)
-        patch = photo[np.rint(yy).astype(int).clip(0, h-1), np.rint(xx).astype(int).clip(0, w-1)]
+        for ai, aj in alternates:
+            bad = (xx < 0) | (xx > w-1) | (yy < 0) | (yy > h-1)
+            if not bad.any():
+                break
+            tx, ty = invert(uu[bad]-i[bad]+ai, vv[bad]-j[bad]+aj)
+            valid = (tx >= 0) & (tx <= w-1) & (ty >= 0) & (ty <= h-1)
+            yy[bad] = np.where(valid, ty, yy[bad])
+            xx[bad] = np.where(valid, tx, xx[bad])
+            if not pixel:
+                adjustment = np.asarray([colors[t] for t in donors])[index[bad]]-colors[ai, aj]
+                correction[bad] += np.where(valid[:, None], adjustment.clip(-32, 32), 0)
+        if pixel:
+            patch = photo[np.rint(yy).astype(int).clip(0, h-1), np.rint(xx).astype(int).clip(0, w-1)]
+        else:
+            # Subpixel sampling keeps curved relief and grout smooth under perspective.
+            xx, yy = xx.clip(0, w-1), yy.clip(0, h-1)
+            x0, y0 = xx.astype(int), yy.astype(int)
+            x1, y1 = np.minimum(x0+1, w-1), np.minimum(y0+1, h-1)
+            fx, fy = (xx-x0)[..., None], (yy-y0)[..., None]
+            patch = ((1-fy)*((1-fx)*photo[y0, x0] + fx*photo[y0, x1])
+                     + fy*((1-fx)*photo[y1, x0] + fx*photo[y1, x1]))
         result[offset:offset+len(y)] = np.rint(patch+correction).clip(0, 255).astype(np.uint8)
     result[plan.top:plan.top+h, plan.left:plan.left+w] = photo
     return result, dict(strategy="paving", pitch=[round(float(u[0]), 1), round(float(v[0]), 1)])

@@ -5,7 +5,7 @@ from PIL import Image, ImageFilter
 from .directional import directional
 from .expansion import Layout, expand
 from .expansion_validation import make_scorer
-from .lattice import lattice
+from .lattice import lattice, seamless, wrap
 from .structure import continue_structure
 from .tracks import direction
 from .verges import verges
@@ -103,11 +103,22 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
     from training.expand import fit
 
     region, center, trial = _probe(photo)
-    kind, axis = _profile(center)
     progress(.03)
     geometry = continue_structure(center, trial)
     if geometry is None:
         geometry = lattice(center, trial, pixel=pixel)
+    # The usual inner crop can remove the last joint of an oblique brick or
+    # the only copy of a motif. Keep the outer three pixels unseen and retry.
+    # If supported, compare *all* candidates on that same narrow strip.
+    h, w = region.shape[:2]
+    if (not pixel and min(h, w) >= 144 and max(h, w) <= 640
+            and (geometry is None or geometry[1]["strategy"] == "grid")):
+        larger = region[3:-3, 3:-3].copy()
+        narrow = Layout(w, h, 3, 3)
+        retry = lattice(larger, narrow)
+        if retry and retry[1]["strategy"] in ("paving", "skew", "pattern"):
+            center, trial, geometry = larger, narrow, retry
+    kind, axis = _profile(center)
     score, count = _ranker(region, center, trial, axis)
     candidates = []
     if geometry is not None:
@@ -118,8 +129,13 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
             # A narrow trial can hide a broken road far from the join. Check
             # the entire road silhouette on the unseen strip, not just colour.
             colors = center.astype(np.float32)
-            actual = _segment(region, colors)
-            predicted = _segment(result, colors)
+            if "materials" in info:
+                from .material_bands import segment
+                actual = (segment(region, info["materials"]),)
+                predicted = (segment(result, info["materials"]),)
+            else:
+                actual = _segment(region, colors)
+                predicted = _segment(result, colors)
             if actual is not None and predicted is not None:
                 def border(mask):
                     mask[trial.top:trial.top+len(center), trial.left:trial.left+center.shape[1]] = False
@@ -165,11 +181,20 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
     # Prefer a verified through road. For oblique lines with close scores,
     # alignment is more informative than a small difference in seam colour.
     limit = candidates[0]["error"] * 1.15
+    best = candidates[0]
+
     def priority(row):
         if row.get("road_iou", 0) >= .93:
             return 0
         if row["method"] in ("tracks", "lanes") and row["error"] <= limit:
             return 1
+        # Several complete rows and columns provide stronger evidence than
+        # incidental grain. Break close ties only with a measurably better join.
+        if (row["method"] == "grid" and not pixel and not axis
+                and row["error"] <= 1.05*best["error"] and row["seam"] < .8*best["seam"]):
+            px, py = geometry[1]["period"]
+            if w >= 4*px and h >= 4*py:
+                return 1
         return 2
     candidates.sort(key=priority)
     report = dict(kind=kind, axis=axis, size=[trial.width, trial.height], center=[w, h],
@@ -206,6 +231,13 @@ def select(photo, plan, seed, pixel, progress, *, prior=None):
             break
         match = None
         entry["rejected"] = True
+    if winner in ("texture", "compact", "pretrained", "multiscale") and not axis and seamless(photo):
+        # Cropping destroys a single tile's outer join. This check uses only
+        # visible opposite edges, independently of the internal trial scores.
+        winner = "wrap"
+        report["kind"] = winner
+        report["candidates"].insert(0, dict(method=winner, edge_check=True))
+        match = wrap(photo, plan), dict(strategy=winner)
     report["chosen"] = winner
     progress(1.)
     return report, match

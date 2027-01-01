@@ -95,7 +95,8 @@ function showSelection(job) {
     const th = document.createElement("th");
     th.scope = "row";
     th.textContent = names[candidate.method] + (chosen ? " · 已选" : candidate.rejected ? " · 复核未通过" : "") +
-      (candidate.road_iou == null ? "" : " · 试扩路面重合度 " + (100*candidate.road_iou).toFixed(1) + "%");
+      (candidate.road_iou == null ? "" : " · 试扩路面重合度 " + (100*candidate.road_iou).toFixed(1) + "%") +
+      (candidate.edge_check ? " · 完整输入对边匹配，单独判定" : "");
     row.append(th);
     for (const key of ["error", "mae", "structure", "color", "gradient", "seam", "continuity", "repeat"]) {
       row.insertCell().textContent = candidate[key] == null ? "—" :
@@ -124,10 +125,11 @@ function draw() {
   for (const b of all("[data-method-mode]")) {
     b.setAttribute("aria-pressed", String(state.method === b.dataset.methodMode));
   }
-  el("styleNote").textContent = (auto ? "在样本内部试扩，比较已安装的纹理模型、多尺度拼接和检测到的长纹或几何结构。" :
+  el("styleNote").textContent = (auto ? "先在图内试扩，比较纹理拼接、花砖透视、斜纹、格子和道路的延续效果。" :
     state.method === "pretrained" ? "使用 Poly Haven 的 64 张 CC0 纹理预训练，再用当前图片在本机微调。适合砂石、草地等自然纹理。" :
     structure ? "优先延续砖格、透视铺砖、重复图案和简单道路，无法识别时使用 AI 纹理。" :
-    "多尺度训练，按纹理和边缘选块。") + (pixel ? "只取样本原色，关闭平滑。" : "");
+    "多尺度训练，按纹理和边缘选块。") + (pixel ? "只取样本原色，关闭平滑。" :
+      auto || state.method === "pretrained" ? "装有接缝模型时，按需保留原样、调色或用 GAN 修复新增区域。" : "");
   el("dirTitle").hidden = el("directions").hidden = el("scaleControl").hidden = validate;
   el("validationIntro").hidden = el("centerInfo").hidden = el("validationModes").hidden = !validate;
   el("modes").hidden = validate;
@@ -159,6 +161,12 @@ function draw() {
     state.task ? "进行中" : "范围预览";
   el("details").textContent = ready ? "原图像素已校验 · 导出的 PNG 不含标记" :
     "斜线标出待扩充区域，原图保持不变。";
+  if (ready && job.refinement?.pixels) {
+    const actions = job.refinement.actions;
+    el("details").textContent = "原图像素已校验 · " +
+      (actions.gan + actions.light ? "GAN 接缝修复" : "接缝色调校正") +
+      " · 策略模型选取 " + (actions.gan + actions.light + actions.tone) + " 处";
+  }
   if (validate) el("start").textContent = ready ? "再次验证" : "开始自我验证";
   else if (auto) el("start").textContent = ready ? "再次智能扩图" : "智能优选并扩图";
   else if (structure) el("start").textContent = ready ? "再次扩图" : "检测结构并扩图";

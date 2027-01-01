@@ -163,7 +163,8 @@ def continue_road(source, sample, plan):
     """Reject ambiguous fits before painting the requested canvas."""
     segmented = _segment(source, sample)
     if segmented is None:
-        return None
+        from .material_bands import continue_bands
+        return continue_bands(source, plan)
     mask, noisy = segmented
     # Preserve integer translation of clean, straight pixel art.
     fit = _straight(mask) if noisy else None
