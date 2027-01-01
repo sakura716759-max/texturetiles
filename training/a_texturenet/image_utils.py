@@ -43,6 +43,7 @@ def tile_image(image: Image.Image, repeats: int = 3) -> Image.Image:
 
 
 def _load_font(size: int = 16) -> ImageFont.ImageFont:
+    """依次尝试可用的标注字体，均不可用时返回默认字体。"""
     # 图片来源里的标签用英文，避免不同系统缺中文字体。
     for font_name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"):
         try:

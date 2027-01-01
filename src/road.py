@@ -5,7 +5,7 @@ import numpy as np
 
 
 def _segment(source, sample):
-    """Split on the line between two well separated RGB clusters."""
+    """沿两个主色簇的连线分离道路和背景，颜色不够分明时放弃分割。"""
     colors = sample.reshape(-1, 3)
     channel = colors[:, colors.var(axis=0).argmax()]
     threshold = channel.mean()
@@ -28,7 +28,7 @@ def _segment(source, sample):
 
 
 def _fit(mask):
-    """Estimate a raster line from complete cross sections, then check all pixels."""
+    """从完整道路截面估算直线斜率和边界，用整幅掩码的交并比及出口数量验证拟合。"""
     h, w = mask.shape
     counts = mask.sum(axis=0)
     good = (counts >= 3) & ~mask[0] & ~mask[-1]
@@ -65,6 +65,7 @@ def _fit(mask):
 
 
 def _straight(mask):
+    """依次尝试横向和纵向直路拟合，返回道路判定函数与方向、宽度等参数。"""
     fit = _fit(mask)
     if fit:
         dx, dy, lo, hi, score = fit
@@ -76,6 +77,7 @@ def _straight(mask):
         lo, hi = -b, -a
 
     def band(x, y):
+        """用两条平行边界判断给定坐标是否属于直路。"""
         q = dx*y - dy*x
         return (q >= lo) & (q <= hi)
 
@@ -84,7 +86,7 @@ def _straight(mask):
 
 
 def _curve(mask, vertical=False):
-    """Only extrapolate bends with a single continuous run per cross section."""
+    """从连续且宽度稳定的截面拟合二次曲线，拒绝证据不足或弯折过急的道路。"""
     a = mask.T if vertical else mask
     h, w = a.shape
     first = a.argmax(axis=0)
@@ -109,6 +111,7 @@ def _curve(mask, vertical=False):
     # Limit growth outside the observation window. Far beyond either
     # endpoint follow the tangent instead of diverging quadratically.
     def band(x, y):
+        """计算坐标到弯道中心线的横向偏移，远处改用切线延伸以限制弯曲幅度。"""
         along, across = (y, x) if vertical else (x, y)
         u = along*2./(w-1) - 1
         v = np.clip(u, -2., 2.)
@@ -120,8 +123,9 @@ def _curve(mask, vertical=False):
 
 
 def _junction(mask):
-    """Test for an axis-aligned T or cross using the four visible exits."""
+    """根据四边可见出口的宽度和位置识别正交丁字或十字路口。"""
     def arm(edge):
+        """检查边缘三行中的连续道路出口，返回有效出口的起止位置。"""
         ids = np.flatnonzero(edge.sum(axis=0) >= 2)
         if (not 3 <= len(ids) <= .35*edge.shape[1] or ids[0] < 3
                 or ids[-1] >= edge.shape[1]-3 or ids[-1]-ids[0]+1 != len(ids)):
@@ -137,6 +141,7 @@ def _junction(mask):
     y0, y1 = left or right
 
     def band(x, y):
+        """根据已检测到的出口合并横纵道路区域，避免给丁字路口多画一条支路。"""
         row = (y >= y0) & (y <= y1)
         col = (x >= x0) & (x <= x1)
         horizontal = row & ((x >= x0) if not left else (x <= x1) if not right else True)
@@ -146,15 +151,32 @@ def _junction(mask):
     return band, dict(strategy="junction", arms=count, widths=[x1-x0+1, y1-y0+1])
 
 
+def _donors(mask):
+    # Only use blocks lying wholly inside one class. Thin markings may
+    # require small blocks but should never pick up a piece of the verge.
+    integral = np.pad(mask, ((1, 0), (1, 0))).cumsum(0, dtype=np.int32).cumsum(1, dtype=np.int32)
+    for side in (8, 4):
+        count = (integral[side:, side:] - integral[side:, :-side]
+                 - integral[:-side, side:] + integral[:-side, :-side])
+        valid = np.nonzero(count == side**2)
+        if len(valid[0]) >= 24:
+            return side, valid
+    return 1, np.nonzero(mask)
+
+
 def continue_road(source, sample, plan):
-    """Reject ambiguous fits before painting the requested canvas."""
+    """只外推通过已知区域拟合检查的道路，并从道路和背景各自的真实颜色中抽样填充。"""
     segmented = _segment(source, sample)
     if segmented is None:
-        return None
+        from .material_bands import continue_bands
+        return continue_bands(source, plan)
     mask, noisy = segmented
     # Preserve integer translation of clean, straight pixel art.
     fit = _straight(mask) if noisy else None
     fit = fit or _junction(mask) or _curve(mask) or _curve(mask, vertical=True)
+    if fit is None:
+        from .road_shapes import extended_shape
+        fit = extended_shape(mask)
     if fit is None:
         return None
     band, metadata = fit
@@ -165,9 +187,8 @@ def continue_road(source, sample, plan):
         if iou < .96:
             return None
         metadata["fit_iou"] = round(iou, 4)
-    # Sample genuine RGB triplets inside each class. Exclude segmentation
-    # outliers so that a stray bright pixel cannot become a new marking.
-    pools = [source[~known & ~mask], source[known & mask]]
+    # Keep local grain, which independent colour draws turn into white noise.
+    pools = [_donors(~known & ~mask), _donors(known & mask)]
     result = np.empty((plan.height, plan.width, 3), np.uint8)
     rng = np.random.default_rng(716)
     x = np.arange(plan.width) - plan.left
@@ -175,6 +196,22 @@ def continue_road(source, sample, plan):
         block = result[start:start+128]
         y = np.arange(start, start+len(block))[:, None] - plan.top
         road = band(x, y)
-        for region, pool in zip((~road, road), pools):
-            block[region] = pool[rng.integers(len(pool), size=region.sum())]
+        for region, (side, (ys, xs)) in zip((~road, road), pools):
+            iy, ix = np.nonzero(region)
+            cells = ((len(block)+side-1)//side, (plan.width+side-1)//side)
+            choices = rng.integers(len(ys), size=cells)[iy//side, ix//side]
+            block[region] = source[ys[choices]+iy%side, xs[choices]+ix%side]
+        if metadata["strategy"] == "road":
+            # Along a straight road, reuse the same transverse position to
+            # preserve the different textures of shoulders and road centre.
+            dx, dy = metadata["vector"]
+            vertical = abs(dy) > abs(dx)
+            u, v, length, slope = ((y, x, h, dx/dy) if vertical else (x, y, w, dy/dx))
+            t = length-1-abs(u % (2*length-2)-(length-1))
+            across = np.rint(v+(t-u)*slope).astype(int)
+            sy, sx = np.broadcast_arrays(t, across) if vertical else np.broadcast_arrays(across, t)
+            i, j = np.nonzero(road & (sx >= 0) & (sx < w) & (sy >= 0) & (sy < h))
+            valid = mask[sy[i, j], sx[i, j]]
+            i, j = i[valid], j[valid]
+            block[i, j] = source[sy[i, j], sx[i, j]]
     return result, metadata

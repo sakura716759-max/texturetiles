@@ -28,6 +28,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def parse_args() -> argparse.Namespace:
+    """读取报告配图使用的素材路径、生成参数和输出位置。"""
     parser = argparse.ArgumentParser(description="生成成员 A 的报告汇总图")
     parser.add_argument("--material", type=str, default="gravel")
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3])
@@ -47,6 +48,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def _center_crop(image: Image.Image, size: int) -> Image.Image:
+    """取图像中心的正方形区域，便于按相同尺寸展示细节。"""
     width, height = image.size
     left = (width - size) // 2
     top = (height - size) // 2
@@ -54,6 +56,7 @@ def _center_crop(image: Image.Image, size: int) -> Image.Image:
 
 
 def _stack_training_boards(training_dir: Path, output_path: Path) -> Path | None:
+    """拼接已有的训练过程图，缺少所需素材时返回 None。"""
     boards = sorted(training_dir.glob("progress_step_*.png"))
     if not boards:
         return None
@@ -73,6 +76,7 @@ def _stack_training_boards(training_dir: Path, output_path: Path) -> Path | None
 
 
 def main() -> None:
+    """从参考图、权重和训练记录制作报告用的对照图。"""
     args = parse_args()
     report_dir = PROJECT_ROOT / "training" / "records"
     report_dir.mkdir(parents=True, exist_ok=True)

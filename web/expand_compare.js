@@ -1,7 +1,8 @@
 "use strict";
 
-// All three methods share the saved job's coordinate system and decoded RGB pixels.
+// 共用任务的坐标系和原图像素，构建三种扩充方法的对照视图。
 const mapComparison = (() => {
+  // 获取对照页中指定编号的控件。
   const get = id => document.getElementById(id);
   const names = {all:"四周", left:"左侧", right:"右侧", up:"上方", down:"下方"};
   const methods = [
@@ -11,6 +12,7 @@ const mapComparison = (() => {
   ];
   let job, rows = [], edges = [], view;
 
+  // 创建指定像素尺寸的离屏画布。
   function canvas(w, h) {
     const c = document.createElement("canvas");
     c.width = w;
@@ -18,6 +20,7 @@ const mapComparison = (() => {
     return c;
   }
 
+  // 以原图位置为锚点构建直接平铺或交替翻转的镜像对照图。
   function baseline(source, plan, mirror) {
     const {width, height, left, top} = plan;
     const w = source.width, h = source.height;
@@ -38,11 +41,13 @@ const mapComparison = (() => {
     return map;
   }
 
+  // 计算两个像素的 RGB 三通道绝对差之和，忽略透明度。
   function diff(data, a, b) {
     return Math.abs(data[a] - data[b]) + Math.abs(data[a+1] - data[b+1]) +
            Math.abs(data[a+2] - data[b+2]);
   }
 
+  // 列出存在扩充区域的边界，并计算对应方向的原图内部平均色差。
   function boundaries(source, p) {
     const w = source.width, h = source.height;
     const pixels = source.getContext("2d").getImageData(0, 0, w, h).data;
@@ -67,7 +72,7 @@ const mapComparison = (() => {
     }));
   }
 
-  // Only compare the immediate join of the original and generated areas.
+  // 只测量原图与扩充区交界处，返回接缝差、内部差和相对偏差。
   function measure(map, e) {
     const ctx = map.getContext("2d");
     const pixels = e.vertical ? ctx.getImageData(e.at-1, e.start, 2, e.length).data :
@@ -81,6 +86,7 @@ const mapComparison = (() => {
     return [seam, e.internal, e.internal ? Math.abs(seam / e.internal - 1) : null];
   }
 
+  // 绘制整图或指定接缝的放大区域，在画面边缘标出接缝位置。
   function drawPreview(target, map, edge) {
     const p = job.plan, [w, h] = job.size;
     let region = [0, 0, p.width, p.height];
@@ -127,6 +133,7 @@ const mapComparison = (() => {
     }
   }
 
+  // 按共同视角刷新三组预览和边界指标，方便逐项比较。
   function render() {
     const close = view === "seam";
     const index = get("compareEdge").selectedIndex;
@@ -151,8 +158,10 @@ const mapComparison = (() => {
       "接缝偏差是跨缝色差与原图同方向内部色差之比距 1 的绝对值，越接近 0 越自然。镜像会复制边缘像素，跨缝色差为 0 也可能有明显对称纹路。";
   }
 
+  // 将画布编码为 PNG 并下载，文件名包含对应的方法标识。
   function download(c, label) {
-    const suffix = (job.mode === "structure" ? "_structure" : "") + (job.pixel ? "_pixel" : "");
+    const suffix = (["auto", "structure", "pretrained"].includes(job.mode) ? "_" + job.mode : "") +
+      (job.pixel ? "_pixel" : "");
     const name = "ground_" + job.direction + "_" + job.scale + "x_" + job.seed + suffix + "_" + label + ".png";
     const alert = get("saveError");
     alert.hidden = true;
@@ -172,12 +181,14 @@ const mapComparison = (() => {
     }, "image/png");
   }
 
+  // 将三组预览、说明和测量值合并为一张可下载的对照图。
   function saveSheet() {
     const {width, height} = rows[0].preview;
     const imageHeight = Math.round(720*height/Math.max(width,height));
     const imageWidth = Math.round(720*width/Math.max(width,height));
     const sheet = canvas(2320, imageHeight+310);
     const ctx = sheet.getContext("2d");
+    // 在导出画布的指定位置绘制标题或注释。
     const caption = (text, x, y, size, bold=false) => {
       ctx.fillStyle = bold ? "#213d2b" : "#435a4b";
       ctx.font = (bold ? "bold " : "") + size + 'px "Microsoft YaHei", sans-serif';
@@ -200,6 +211,7 @@ const mapComparison = (() => {
     download(sheet, view === "map" ? "comparison" : "seam_" + edge + "_" + get("edgePosition").value);
   }
 
+  // 根据已完成任务建立三组对照卡片，测量边界后切换到对照页。
   function open(completed, image) {
     job = completed;
     const p = job.plan, [w, h] = job.size;
@@ -220,11 +232,28 @@ const mapComparison = (() => {
     const geometric = structureOptions.geometric(job);
     get("compareInfo").textContent = task + "   ·   " + w + " × " + h +
       " → " + p.width + " × " + p.height + " px   ·   " +
-      (geometric ? structureOptions.label(job) : "AI 种子 " + job.seed) + (job.pixel ? " · 像素风" : "");
+      (geometric ? structureOptions.label(job) : structureOptions.label(job) + " · 种子 " + job.seed) +
+      (job.pixel ? " · 像素风" : "");
     rows = methods.map(([key, name, description], i) => {
       if (key === "ai" && geometric) {
         name = "结构延续";
-        description = "按检测到的直线或砖格周期延伸，无需训练。";
+        description = "按检测到的道路、图案周期或砖缝延伸。";
+      } else if (key === "ai" && job.strategy === "directional") {
+        name = "沿纹路扩图";
+        description = job.pixel ? "沿局部方向延续纹路，只使用样本原色。" : "分别估计光照与纹理，沿局部方向延伸。";
+      } else if (key === "ai" && job.strategy === "multiscale") {
+        name = "多尺度拼接";
+        description = "同时匹配颗粒和局部平均颜色，" + (job.pixel ? "保留原色。" : "用模型修复接缝。");
+      } else if (key === "ai" && job.strategy === "lanes") {
+        name = structureOptions.names.lanes;
+        description = "估计边界处的道路方向和宽度，引导选块。";
+      } else if (key === "ai" && job.strategy === "tracks") {
+        name = structureOptions.names.tracks;
+        description = "沿估计的斜向纹路选块，减少线条错位与平行副本。";
+      } else if (key === "ai" && ["compact", "pretrained"].includes(job.strategy)) {
+        name = structureOptions.names[job.strategy];
+        description = (job.strategy === "pretrained" ? "微调通用模型" : "只用当前图片训练") +
+          "，优先拼接使用较少的小块。" + (job.pixel ? "保留原色。" : "用模型修复接缝。");
       } else if (key === "ai" && job.pixel) {
         description = "模型预测边缘，拼接原色图块，保留硬边。";
       }
@@ -256,6 +285,7 @@ const mapComparison = (() => {
     window.scrollTo({top:0, behavior:"instant"});
   }
 
+  // 退出对照页并释放预览，保留原扩图任务。
   get("backToMap").onclick = () => {
     get("mapComparison").hidden = true;
     get("mapGroups").replaceChildren();

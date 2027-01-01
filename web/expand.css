@@ -12,7 +12,6 @@ button:focus-visible,a:focus-visible { outline:3px solid var(--gold); outline-of
 .samples { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin-top:10px }
 .samples button { color:var(--moss); background:transparent; border:1px solid var(--line); border-radius:7px; min-height:32px; font-size:12px; padding:3px 1px }
 .samples button:hover,.samples button[aria-pressed=true] { background:#e5eddf; border-color:var(--moss) }
-#junction { grid-column:span 2 }
 .style-bar { margin:14px 0 6px; font-size:13px }
 .style-bar h3 { margin:0 }
 .style-bar label { color:var(--moss-dark); cursor:pointer; display:flex; align-items:center; gap:6px }
@@ -31,6 +30,7 @@ button:focus-visible,a:focus-visible { outline:3px solid var(--gold); outline-of
 .help,.footnote { color:var(--ink-soft); font-size:12px; line-height:1.6; margin:0 }
 .options { display:flex; padding:3px; gap:3px; border-radius:10px; border:1px solid var(--line); background:#f3f1e9 }
 .options button { flex:1; font-size:13px; border:1px solid transparent; background:transparent; padding:6px 3px; color:var(--ink-soft); border-radius:7px; white-space:nowrap }
+.methods { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)) }
 .options button:not(:disabled):hover { border-color:var(--line-strong) }
 .options button[aria-pressed=true] { color:var(--moss-dark); border-color:#deddd1; background:white; font-weight:650; box-shadow:0 2px 5px #1b462510 }
 .directions svg { height:18px; width:18px; display:block; margin:0 auto 3px }
@@ -113,6 +113,12 @@ progress::-webkit-progress-value { border-radius:4px; background:var(--moss) }
 #splitControl { padding:12px 20px 0; gap:14px; font-size:13px; font-weight:600; color:var(--moss-dark) }
 #splitPosition { flex:1; min-width:0; margin:0; accent-color:var(--moss); cursor:ew-resize }
 #validationReport { border-top:1px solid var(--line); padding:16px 20px }
+#selection { border-top:1px solid var(--line); padding:14px 20px; font-size:13px }
+#selection summary { cursor:pointer; color:var(--moss-dark); line-height:1.7 }
+#selectionTitle { margin-left:12px }
+#selection .help { margin:8px 0 0 }
+#selection .score-wrap { margin-top:10px }
+#candidateRows .chosen { color:var(--moss-dark); background:var(--moss-soft) }
 #validationReport .help { margin:7px 0 }
 #validationReport details { color:var(--moss); font-size:13px }
 #validationReport summary { width:fit-content; cursor:pointer }

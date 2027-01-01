@@ -12,6 +12,7 @@ COLUMNS = ["session", "sample", "position", "method", "natural", "seamless"]
 
 
 def summarize(files):
+    """校验匿名评分表并排除重复会话，统计会话数、评分数和各组均值。"""
     names = [s["name"] for s in json.loads(INDEX.read_text("utf8"))["samples"]]
     expected = {(name, key) for name in names for key in METHODS}
     positions = {(name, slot) for name in names for slot in "ABC"}

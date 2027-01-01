@@ -22,6 +22,7 @@ SEEDS = list(range(2026, 2058))
 
 
 def write_csv(path, rows):
+    """将同一结构的指标记录按字段名写入带表头的 CSV 文件。"""
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -29,6 +30,7 @@ def write_csv(path, rows):
 
 
 def diversity(images):
+    """计算全部图像对的平均绝对像素差，只有一张图时无法比较。"""
     if len(images) < 2:
         return None
     values = [np.asarray(image, dtype=float) for image in images]
@@ -36,6 +38,7 @@ def diversity(images):
 
 
 def summarize(rows, images):
+    """汇总一组样本的指标均值、标准差和图像间差异。"""
     keys = [k for k in rows[0] if k not in ("mode", "seed")]
     summary = {"n": len(rows), "pair_mae": diversity(images)}
     for key in keys:
@@ -48,6 +51,7 @@ def summarize(rows, images):
 
 
 def blind_set(images):
+    """打乱待评样本并保存匿名单图、平铺预览与标签对应表。"""
     # 只将 survey 文件夹交给评分者，答案单独保存。
     folder = ROOT / "survey"
     folder.mkdir(exist_ok=True)
@@ -66,6 +70,7 @@ def blind_set(images):
 
 
 def save_triplet(images, seed):
+    """按种子保存三组贴图及其平铺、接缝移至中心的预览。"""
     for mode in MODES:
         image = images[mode][0 if mode == "crop" else SEEDS.index(seed)]
         prefix = OUTPUT / (mode if mode == "crop" else f"{mode}_{seed}")
@@ -75,6 +80,7 @@ def save_triplet(images, seed):
 
 
 def main():
+    """直接调用模型做固定种子配对实验，输出接缝、纹理和多样性记录及盲评样本。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vgg", action="store_true", help="另算每个样本相对参考图的 Gram 误差，需 VGG16")
     args = parser.parse_args()

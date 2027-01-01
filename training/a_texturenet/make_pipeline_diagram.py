@@ -24,6 +24,7 @@ FONT_CANDIDATES = [
 
 
 def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """按字号和粗细选择流程图字体，找不到时使用默认字体。"""
     for paths in FONT_CANDIDATES:
         path = paths[1] if bold and len(paths) > 1 else paths[0]
         try:
@@ -68,6 +69,7 @@ def _dashed_line(
     dash: int = 14,
     gap: int = 9,
 ) -> None:
+    """分段绘制虚线，区分流程图中的不同连接关系。"""
     x1, y1 = start
     x2, y2 = end
     length = max(1.0, ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5)
@@ -93,6 +95,7 @@ def box(
     title_font: ImageFont.ImageFont,
     detail_font: ImageFont.ImageFont,
 ) -> None:
+    """绘制指定位置的流程节点及其中的说明文字。"""
     x1, y1, x2, y2 = xy
     draw.rounded_rectangle(xy, radius=20, fill=fill, outline=outline, width=3)
     cx = (x1 + x2) // 2
@@ -128,6 +131,7 @@ def box(
 
 
 def main() -> None:
+    """排列训练和推理节点，绘制连接线并保存流程图。"""
     width, height = 1600, 980
     background = (255, 255, 255)
     canvas = Image.new("RGB", (width, height), background)

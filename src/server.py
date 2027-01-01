@@ -33,10 +33,12 @@ QUIET = False
 
 
 def now_iso() -> str:
+    """返回带本地时区、精确到秒的时间戳，供服务日志记录请求时间。"""
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 def _material_payload() -> list[dict]:
+    """整理各材质的参考图、说明和可用状态，供页面构建材质选项。"""
     payload = []
     for material in config.MATERIALS.values():
         reference_url = None
@@ -65,6 +67,7 @@ def _material_payload() -> list[dict]:
 
 
 def config_payload() -> dict:
+    """汇总前端启动所需的材质、填充模式、默认参数和模型状态。"""
     status = model_status(config.DEFAULT_MATERIAL)
     return {
         "materials": _material_payload(),
@@ -84,6 +87,7 @@ def config_payload() -> dict:
 
 
 def parse_generation_args(payload: dict) -> tuple[str, int, str, int]:
+    """从请求中提取并校验材质、随机种子、填充方式和目标尺寸。"""
     material = payload.get("material", config.DEFAULT_MATERIAL)
     mode = payload.get("mode", config.DEFAULT_MODE)
     seed = payload.get("seed")
@@ -134,6 +138,7 @@ def comparison(material, seed, mode, image, version):
 
 
 def generate_and_store(material: str, seed: int, mode: str, size: int = config.IMAGE_SIZE) -> dict:
+    """生成单张贴图并保存展示用图像，返回页面所需的图片地址、参数与结果信息。"""
     result = generate_texture(material, seed, mode, size=size)
     image = result.image
     stem = Path(export_name(material, seed, mode, size)).stem
@@ -184,10 +189,12 @@ class TextureHandler(BaseHTTPRequestHandler):
 
     # ---------- basic helpers ----------
     def log_message(self, fmt: str, *args) -> None:
+        """在非静默模式下输出带时间和客户端地址的请求日志。"""
         if not QUIET:
             print(f"[{now_iso()}] {self.address_string()} {fmt % args}", flush=True)
 
     def send_json(self, payload: dict, status: int = HTTPStatus.OK) -> None:
+        """将响应编码为 UTF-8 JSON，设置状态码、长度并禁止缓存。"""
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -197,6 +204,7 @@ class TextureHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_file(self, path: Path, disposition: str | None = None) -> None:
+        """读取本地文件并设置对应媒体类型，按需添加下载文件名，文件缺失时返回错误。"""
         if not path.is_file():
             self.send_json({"ok": False, "error": "文件不存在"}, HTTPStatus.NOT_FOUND)
             return
@@ -218,6 +226,7 @@ class TextureHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def read_json(self) -> dict:
+        """限制请求体大小并解析 UTF-8 JSON，确保顶层为对象。"""
         length = int(self.headers.get("Content-Length", "0") or "0")
         if not 0 <= length <= 1024 * 1024:
             raise ValueError("请求体过大")
@@ -232,6 +241,7 @@ class TextureHandler(BaseHTTPRequestHandler):
 
     # ---------- routes ----------
     def do_GET(self) -> None:
+        """按路径提供页面、配置、健康状态、静态资源和已保存的任务结果。"""
         parsed = urlsplit(self.path)
         path = parsed.path
         try:
@@ -251,7 +261,8 @@ class TextureHandler(BaseHTTPRequestHandler):
                     name = f'ground_{state["direction"]}_{state["scale"]}x_{state["seed"]}.png'
                     if state.get("validation"):
                         name = f'ground_validation_{state["seed"]}.png'
-                    flags = ("_structure" if state.get("mode") == "structure" else "") + (
+                    flags = {"structure": "_structure", "auto": "_auto",
+                             "pretrained": "_pretrained"}.get(state.get("mode"), "") + (
                         "_pixel" if state.get("pixel") else "")
                     name = name.removesuffix(".png") + flags + ".png"
                     self.send_file(jobs.folder(job) / "map.png",
@@ -285,6 +296,7 @@ class TextureHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": False, "error": "服务器内部错误，请查看终端日志"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def do_POST(self) -> None:
+        """分发贴图生成和扩图请求，将参数错误、任务占用等异常转换为 HTTP 响应。"""
         parsed = urlsplit(self.path)
         try:
             if parsed.path == "/api/generate":
@@ -305,6 +317,7 @@ class TextureHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": False, "error": "服务器内部错误，请查看终端日志"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def handle_expand(self, path, query):
+        """核对请求来源和二进制上传，解析扩图选项，提交新任务或取消指定任务。"""
         if self.headers.get_content_type() != "application/octet-stream":
             raise ValueError("请提交图片二进制数据。")
         if self.headers.get("Origin") not in (None, f'http://{self.headers.get("Host")}'):
@@ -355,6 +368,7 @@ class TextureHandler(BaseHTTPRequestHandler):
         self.send_file(candidate)
 
     def handle_export(self, query: str) -> None:
+        """按查询参数重新生成指定贴图，在写入锁内保存 PNG 并返回下载响应。"""
         params = parse_qs(query)
         payload = {
             "material": params.get("material", [config.DEFAULT_MATERIAL])[0],
@@ -371,7 +385,7 @@ class TextureHandler(BaseHTTPRequestHandler):
             self.send_file(path, disposition=f'attachment; filename="{filename}"')
 
     def do_HEAD(self) -> None:
-        # 简单健康检查或图片预检不需要响应体。
+        """返回不含正文的成功响应，供服务探测使用。"""
         self.send_response(HTTPStatus.OK)
         self.end_headers()
 
@@ -382,6 +396,7 @@ class TextureServer(ThreadingHTTPServer):
 
 
 def create_server(host: str = config.SERVER_HOST, port: int = config.SERVER_PORT) -> TextureServer:
+    """准备输出目录，创建多线程 HTTP 服务并绑定扩图任务管理器。"""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     server = TextureServer((host, port), TextureHandler)
     server.expansions = ExpansionJobs(config.RESULT_DIR / "expansions", demo=True)
@@ -393,6 +408,7 @@ def run(
     port: int = config.SERVER_PORT,
     open_browser: bool = True,
 ) -> None:
+    """启动请求循环，可选自动打开浏览器，在程序退出时关闭服务。"""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     server = create_server(host, port)
     url = f"http://{host}:{port}"

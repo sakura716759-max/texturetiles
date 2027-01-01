@@ -17,6 +17,7 @@ from training.expand import fit
 
 
 def main():
+    """对比单图纹理扩充和几何延续，再以不同斜率和噪声强度测试直路还原。"""
     out = Path(__file__).resolve().parents[1] / "results" / "roads"
     out.mkdir(parents=True, exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -27,6 +28,7 @@ def main():
     rows = []
 
     def measure(truth, prediction, name, strategy, noise_seed, seed=""):
+        """确认中心未被修改，统计隐藏区道路的交并比、误添及遗漏像素数。"""
         c, p = split_center(truth)
         sl = np.s_[p.top:p.top+len(c), p.left:p.left+c.shape[1]]
         assert np.array_equal(prediction[sl], c)
@@ -42,6 +44,7 @@ def main():
             Image.fromarray(prediction).save(out / f"{strategy}.png")
 
     def make(dx, dy, offset, noise):
+        """按给定方向、偏移和噪声生成带直路的灰度 RGB 测试图。"""
         mask = np.abs(dx*(y-offset) - dy*x) <= 8*max(dx, abs(dy))
         gray = (np.where(mask, 210., 45.) + noise).round().clip(0, 255).astype(np.uint8)
         return np.repeat(gray[..., None], 3, axis=2)

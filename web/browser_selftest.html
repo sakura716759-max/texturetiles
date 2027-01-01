@@ -255,6 +255,19 @@
           }
         }
       }
+      q("#wood").click();
+      const woodReady = await waitFor(() => q("#filename").textContent.includes("木纹") && !q("#start").disabled);
+      check("A-01", "木纹切换为智能优选并取消示例保色", woodReady && !q("#pixel").checked &&
+        q('[data-method-mode="auto"]').getAttribute("aria-pressed") === "true");
+      if (woodReady) {
+        q("#seed").value = 2026;
+        q("#start").click();
+        const chosen = await waitFor(() => !q("#selection").hidden && !q("#export").hidden, 90000);
+        check("A-02", "试扩与外围验证分开展示，候选只选一项", chosen && !q("#validationReport").hidden &&
+          q("#candidateRows").rows.length >= 2 && doc().querySelectorAll("#candidateRows .chosen").length === 1);
+        q('[data-method-mode="texture"]').click();
+        check("A-03", "切换方法隐藏过期排名与导出", q("#selection").hidden && q("#export").hidden);
+      }
       const page = "/static/holdout.html";
       frame.src = page;
       const blind = await waitFor(() => q("#samples article") && !q("#next").disabled);

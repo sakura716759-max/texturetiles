@@ -1,4 +1,6 @@
+// 按选择器取首个页面元素。
 const $ = (selector) => document.querySelector(selector);
+// 将匹配的页面元素转为数组，方便批量更新控件。
 const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
 const state = {
@@ -44,6 +46,7 @@ const els = {
   sourceText: $("#sourceText"),
 };
 
+// 短暂显示操作提示，并重置此前的隐藏计时器。
 function showToast(message, duration = 4200) {
   els.toast.textContent = message;
   els.toast.classList.add("is-visible");
@@ -51,6 +54,7 @@ function showToast(message, duration = 4200) {
   showToast.timer = setTimeout(() => els.toast.classList.remove("is-visible"), duration);
 }
 
+// 调用 JSON 接口，将请求失败统一转换为可显示的错误。
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
@@ -68,6 +72,7 @@ async function api(path, options = {}) {
   return payload;
 }
 
+// 显示当前材质的模型状态及可用功能。
 function setModelStatus(model) {
   const ready = Boolean(model.available);
   els.modelPill.classList.toggle("is-ready", ready);
@@ -79,6 +84,7 @@ function setModelStatus(model) {
   if (ready && model.hd_error) els.backendBanner.textContent += " " + model.hd_error + "，当前仅支持原版。";
 }
 
+// 根据配置填充材质选项并标记不可用项。
 function renderMaterial(materials) {
   els.material.innerHTML = "";
   for (const material of materials) {
@@ -92,25 +98,30 @@ function renderMaterial(materials) {
   updateMaterialNote();
 }
 
+// 取得当前选中材质的配置记录。
 function currentMaterial() {
   return state.config?.materials.find((item) => item.id === state.material);
 }
 
+// 读取当前材质的模型状态，缺省时使用全局状态。
 function currentModel() {
   return currentMaterial()?.model ?? state.config.model;
 }
 
+// 显示选中材质的说明。
 function updateMaterialNote() {
   const material = currentMaterial();
   if (!material) return;
   els.materialNote.textContent = material.description;
 }
 
+// 根据填充方式更新原理提示。
 function updateModeNote() {
   const mode = state.config?.modes.find((item) => item.id === state.mode);
   if (mode) els.modeNote.textContent = `${mode.name}：${mode.description}`;
 }
 
+// 切换参考照片，同步显示材质名、图片来源与许可。
 function renderReference() {
   const material = currentMaterial();
   if (!material) return;
@@ -124,6 +135,7 @@ function renderReference() {
   els.sourceText.textContent = `${credit.source}。${credit.license}。${credit.note}`;
 }
 
+// 生成期间锁定相关控件并更新加载提示。
 function setLoading(isLoading) {
   state.loading = isLoading;
   const panels = $$(".panel");
@@ -138,6 +150,7 @@ function setLoading(isLoading) {
   els.generate.querySelector(".button-label").textContent = isLoading ? "生成中" : "生成贴图";
 }
 
+// 将生成结果同步到单图、平铺预览、对照和导出控件。
 function applyResult(result, compare) {
   state.result = result;
   state.material = result.material;
@@ -176,6 +189,7 @@ function applyResult(result, compare) {
   updateModeNote();
 }
 
+// 校验随机种子并请求生成贴图，三组对照统一使用原生尺寸。
 async function generate(compare = state.compare, size = state.previewSize, material = state.material) {
   if (state.loading) return;
   const seed = Number(els.seed.value);
@@ -205,6 +219,7 @@ async function generate(compare = state.compare, size = state.previewSize, mater
   }
 }
 
+// 生成新的随机种子，优先使用浏览器提供的随机数。
 function randomSeed() {
   const buffer = new Uint32Array(1);
   if (window.crypto?.getRandomValues) {
@@ -214,11 +229,13 @@ function randomSeed() {
   return Math.floor(Math.random() * 1000000000);
 }
 
+// 让接缝检查区的显示状态与开关保持一致。
 function syncSeam() {
   els.seamSection.classList.toggle("is-open", state.seamOpen);
   els.seamToggle.checked = state.seamOpen;
 }
 
+// 加载服务配置，结合网址参数初始化控件并请求首次预览。
 async function init() {
   try {
     const config = await api("/api/config");
@@ -248,14 +265,17 @@ async function init() {
   }
 }
 
+// 提交当前设置生成贴图，避免表单刷新页面。
 els.form.addEventListener("submit", (event) => {
   event.preventDefault();
   generate();
 });
+// 更换随机种子并生成新的纹理。
 els.randomSeed.addEventListener("click", () => {
   els.seed.value = String(randomSeed());
   generate();
 });
+// 切换材质时检查新模型可用的预览尺寸。
 els.material.addEventListener("change", async () => {
   const material = state.config.materials.find(item => item.id === els.material.value);
   if (material?.status !== "ready") return;
@@ -284,6 +304,7 @@ els.seamToggle.addEventListener("change", () => {
   syncSeam();
 });
 
+// 并排展示裁剪、零填充和循环填充三组图片与接缝测量值。
 function renderComparison() {
   const result = state.result;
   if (!result?.comparison.length) return;
@@ -291,10 +312,12 @@ function renderComparison() {
   const grid = $("#comparisonGrid");
   grid.replaceChildren();
   const labels = {crop: "A　直接裁剪", zeros: "B　普通零填充", circular: "C　循环填充"};
+  // 保留指定小数位，纹理不足时显示提示而非零分。
   const format = (n, digits=2) => n === null ? "无纹理" : n.toFixed(digits);
   for (const row of result.comparison) {
     const card = document.createElement("article");
     const m = row.metrics;
+    // 将指定方向的接缝差、内部差和二者比值排成一行。
     const axis = (d) => [format(m["seam_"+d]), format(m["internal_"+d]), format(m["ratio_"+d], 3)].join(" / ");
     card.innerHTML = `<h3>${labels[row.mode]}</h3><img alt="${labels[row.mode]}">
       <dl><div><dt>左右</dt><dd>${axis("x")}</dd></div>

@@ -39,6 +39,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def parse_args() -> argparse.Namespace:
+    """读取独立版训练的样本、网络配置、优化参数和输出位置。"""
     parser = argparse.ArgumentParser(
         description="训练一个小型纹理生成器（VGG16 Gram 纹理损失）",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -114,6 +115,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def _sha256(path: Path) -> str:
+    """分块读取文件并计算 SHA-256 摘要，供训练记录核对文件内容。"""
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -130,6 +132,7 @@ def _repo_relative(path: Path) -> str:
 
 
 def _jsonable(value: Any) -> Any:
+    """递归转换路径和容器，使训练配置能够写入 JSON。"""
     if isinstance(value, Path):
         return str(value)
     if isinstance(value, (list, tuple)):
@@ -140,6 +143,7 @@ def _jsonable(value: Any) -> Any:
 
 
 def _save_json(path: Path, data: Any) -> None:
+    """将训练配置或统计数据按可读的缩进格式写入 JSON 文件。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(_jsonable(data), ensure_ascii=False, indent=2),
@@ -148,6 +152,7 @@ def _save_json(path: Path, data: Any) -> None:
 
 
 def _snapshot_steps(steps: int, snapshot_every: int) -> list[int]:
+    """合并固定时间点与定期间隔，返回去重、排序后的快照步数。"""
     points = {0, steps // 2, steps}
     if snapshot_every > 0:
         points.update(range(0, steps + 1, snapshot_every))
@@ -162,6 +167,7 @@ def _render_snapshot(
     title: str,
     device: torch.device,
 ) -> None:
+    """在指定训练步用固定输入生成预览，便于比较模型随训练发生的变化。"""
     was_training = model.training
     model.eval()
     images = []
@@ -184,6 +190,7 @@ def _render_snapshot(
 
 
 def _plot_loss(history: list[dict[str, float]], path: Path, title: str) -> None:
+    """根据逐步记录绘制损失变化曲线并保存成图。"""
     try:
         import matplotlib
 
@@ -224,6 +231,7 @@ def _plot_loss(history: list[dict[str, float]], path: Path, title: str) -> None:
 
 
 def main() -> None:
+    """用参考图随机裁块和多尺度噪声训练独立版生成器，记录损失、快照与最终权重。"""
     args = parse_args()
 
     if args.steps < 1:

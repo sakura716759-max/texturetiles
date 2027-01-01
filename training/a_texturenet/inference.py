@@ -38,6 +38,7 @@ def weights_path_for(
     mode: str = "circular",
     weights_dir: str | Path | None = None,
 ) -> Path:
+    """按材质子目录和填充模式拼出独立版模型的权重路径。"""
     if mode not in PADDING_MODES:
         raise ValueError(f"mode 只能是 {PADDING_MODES}，收到 {mode!r}")
     base = Path(weights_dir) if weights_dir is not None else DEFAULT_WEIGHTS_DIR
@@ -116,6 +117,7 @@ def generate_from_checkpoint(
     *,
     device: str = "auto",
 ) -> Image.Image:
+    """从指定检查点按种子生成纹理，并将输出张量转换为 PIL 图像。"""
     return tensor_to_pil(generate_from_checkpoint_tensor(checkpoint_path, seed, device=device))
 
 
@@ -127,6 +129,7 @@ def generate_tensor(
     weights_dir: str | Path | None = None,
     device: str = "auto",
 ) -> torch.Tensor:
+    """根据材质和填充模式定位权重，返回指定种子的纹理张量。"""
     checkpoint = weights_path_for(material, mode, weights_dir)
     return generate_from_checkpoint_tensor(checkpoint, seed, device=device)
 

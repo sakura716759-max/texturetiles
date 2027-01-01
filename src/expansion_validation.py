@@ -5,6 +5,7 @@ from .expansion import Layout
 
 
 def split_center(photo):
+    """复制宽高各取一半的中心区域并记录原位置，使训练阶段无法通过数组视图读取外围。"""
     height, width = photo.shape[:2]
     if min(height, width) < 128:
         raise ValueError("自我验证需要宽和高均至少 128 像素，确保训练区每边至少 64 像素。")
@@ -15,8 +16,9 @@ def split_center(photo):
 
 
 def _baseline(center, plan, mirror):
-    """Same origin and edge-inclusive flips as the browser's three-way comparison."""
+    """以可见中心为原点生成平铺或镜像对照图，翻转时保留边缘像素，与网页对照一致。"""
     def coords(length, offset, side):
+        """将画布坐标映射到中心样本，镜像模式对奇数块反向索引。"""
         tile, local = np.divmod(np.arange(length) - offset, side)
         return np.where(tile % 2, side - 1 - local, local) if mirror else local
 
@@ -26,15 +28,15 @@ def _baseline(center, plan, mirror):
 
 
 def _color_cdf(pixels):
+    """分别统计 RGB 三个通道的累计频率分布，供比较整体颜色使用。"""
     return np.array([np.bincount(channel, minlength=256).cumsum() / len(channel)
                      for channel in pixels.T])
 
 
 def _repeat_percent(image, hidden):
-    """Count every fully held-out window, including copies at odd offsets.
+    """逐像素滑动 8×8 窗口，仅统计完全落在隐藏区的重复块比例。
 
-    Use separable 64-bit fingerprints (modulo 2**64) instead of materializing
-    millions of 8x8 RGB patches. Min over four orientations also matches flips.
+    用分行分列的 64 位指纹合并四种翻转方向，避免复制所有图块。
     """
     windows = np.lib.stride_tricks.sliding_window_view
     wx = np.power(np.uint64(1000003), np.arange(8, dtype=np.uint64))
@@ -49,6 +51,7 @@ def _repeat_percent(image, hidden):
         pixels = image[band] @ np.array([65536, 256, 1], dtype=np.uint64)
         rows = windows(pixels, 8, axis=1)
         def vertical_min(weights):
+            """比较同一行指纹序列正向和上下翻转后的编码，选较小值作为统一标识。"""
             columns = windows(rows @ weights, 8, axis=0)
             return np.minimum(columns @ wy, columns @ wy[::-1])
         codes.append(np.minimum(vertical_min(wx), vertical_min(wx[::-1]))[valid])
@@ -59,16 +62,17 @@ def _repeat_percent(image, hidden):
 
 
 def _seams(image, plan, h, w):
-    """Mean absolute RGB jump per side along the boundary of the known center."""
+    """计算已知中心四条边各自跨边界的平均 RGB 绝对差。"""
     y, x = plan.top, plan.left
     def jumps(a, start, end):
+        """分别测量一段已知区域起始和结束两侧的相邻像素色差。"""
         return [np.abs(a[i].astype(np.int16) - a[i-1]).mean() for i in (start, end)]
     return np.array(jumps(image[:, x:x+w], y, y+h)
                     + jumps(image[y:y+h].swapaxes(0, 1), x, x+w))
 
 
-def evaluate(truth, center, plan, prediction):
-    """Only invoked after inference. No metric is used to select a seed or train."""
+def make_scorer(truth, center, plan):
+    """为一组相同的留出区域预计算参考统计。内层试扩和最终验证分别调用。"""
     h, w = center.shape[:2]
     hidden = np.ones(truth.shape[:2], dtype=bool)
     hidden[plan.top:plan.top+h, plan.left:plan.left+w] = False
@@ -77,6 +81,7 @@ def evaluate(truth, center, plan, prediction):
     repeats = _repeat_percent(truth, hidden)
 
     def measure(image):
+        """对单个结果计算外围像素、颜色、梯度、边界跳变和重复率相对真图的误差。"""
         # A first difference of the error equals the difference between signed gradients.
         delta = image.astype(np.int16) - truth
         total = count = 0
@@ -94,8 +99,14 @@ def evaluate(truth, center, plan, prediction):
         }
         return {key: round(float(value), 4) for key, value in values.items()}
 
-    return {"pixels": int(hidden.sum()), "reference_repeat": round(repeats, 4),
-            "repeat_method": "sliding-8-v2",
-            "methods": {"tile": measure(_baseline(center, plan, False)),
-                        "mirror": measure(_baseline(center, plan, True)),
-                        "ai": measure(prediction)}}
+    return measure, {"pixels": int(hidden.sum()), "reference_repeat": round(repeats, 4),
+                     "repeat_method": "sliding-8-v2"}
+
+
+def evaluate(truth, center, plan, prediction):
+    """正式输出完成后才用真实外围给平铺、镜像和预测图评分。"""
+    measure, report = make_scorer(truth, center, plan)
+    report["methods"] = {"tile": measure(_baseline(center, plan, False)),
+                         "mirror": measure(_baseline(center, plan, True)),
+                         "ai": measure(prediction)}
+    return report

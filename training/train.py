@@ -18,8 +18,10 @@ LOG = PROJECT_ROOT / "experiments" / "training"
 
 
 def train(mode, settings, device, objective, material="gravel"):
+    """训练一种填充模式的生成器，记录逐步损失和固定种子预览，最后保存权重与训练配置。"""
     log = LOG if material == "gravel" else LOG / material
     log.mkdir(parents=True, exist_ok=True)
+    # 两种填充模式重置到相同的初值和噪声序列，便于单独比较边界处理。
     torch.manual_seed(settings["seed"])
     rng = torch.Generator(device=device).manual_seed(settings["seed"] + 1)
     model = Generator(mode, settings["grayscale"]).to(device)
@@ -27,6 +29,7 @@ def train(mode, settings, device, objective, material="gravel"):
     steps = settings["steps"]
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps, eta_min=settings["lr"] * 0.05)
     snapshots = {0, 1, min(100, steps), steps // 2, steps}
+    # 固定预览用的噪声，排除换种子对训练快照的影响。
     fixed = [n.to(device) for n in seed_noise(2026)]
     started = time.perf_counter()
     print(f"{mode}, {sum(p.numel() for p in model.parameters())} trainable parameters", flush=True)
@@ -36,8 +39,10 @@ def train(mode, settings, device, objective, material="gravel"):
         for step in range(steps + 1):
             if step > 0:
                 model.train()
+                # 清空上一步梯度。每次重新抽噪声，参考图的统计目标保持不变。
                 opt.zero_grad(set_to_none=True)
                 loss, style = objective(model(sample_noise(rng, settings["batch"], device)))
+                # 梯度经冻结的 VGG 传回生成器，优化器只更新生成器参数。
                 loss.backward()
                 opt.step()
                 writer.writerow([step, loss.item(), style.item(), schedule.get_last_lr()[0]])
@@ -53,6 +58,7 @@ def train(mode, settings, device, objective, material="gravel"):
                     to_image(model.eval()(fixed)).save(log / f"{mode}_{step}.png")
     path = checkpoint(mode, material)
     path.parent.mkdir(exist_ok=True)
+    # 先完整写入临时文件，再替换正式权重，避免推理读到未完成的文件。
     tmp = path.with_suffix(".tmp")
     torch.save({"settings": settings, "mode": mode, "state_dict": model.cpu().state_dict()}, tmp)
     tmp.replace(path)
@@ -62,6 +68,7 @@ def train(mode, settings, device, objective, material="gravel"):
 
 
 def main():
+    """校验训练参数和参考图，预先计算纹理目标，再按所选填充模式分别训练。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--material", choices=["gravel", "grass"], default="gravel")
     parser.add_argument("--mode", choices=["both", *MODES], default="both")

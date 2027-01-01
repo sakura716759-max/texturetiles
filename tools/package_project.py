@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 if __package__:
-    from .verify_delivery import COURSE, MANIFEST, REQUIRED, WEIGHTS, check_models
+    from .verify_delivery import COURSE, MANIFEST, MATERIALS, PRIOR_FILE, REQUIRED, WEIGHTS, check_models
 else:
-    from verify_delivery import COURSE, MANIFEST, REQUIRED, WEIGHTS, check_models
+    from verify_delivery import COURSE, MANIFEST, MATERIALS, PRIOR_FILE, REQUIRED, WEIGHTS, check_models
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
@@ -28,7 +28,7 @@ INCLUDE = (
     "experiments/*.py", "experiments/*.json", "experiments/*.csv", "experiments/*.png",
     "experiments/tests.txt", "experiments/training/*", "experiments/samples/*.png",
     "experiments/survey/*.png", "experiments/survey/评分表.csv", "tools/package_project.py",
-    "report/小组实验报告.docx", "report/figures/model_*.png", "presentation/小组答辩.pptx",
+    "report/figures/model_*.png",
     "training/*.md", "training/a_texturenet/*.py",
     "training/records/*", "training/records/gravel_zeros/*", "training/records/gravel_circular/*",
     "tools/*.py", "tools/*.md",
@@ -41,7 +41,11 @@ def main():
     parser.add_argument("--grass", action="store_true", help="另存包含碎石和草地两种材质的演示包")
     parser.add_argument("--expand", action="store_true", help="另存地图扩充版，包含草地和碎石高清权重")
     parser.add_argument("--course", action="store_true", help="完整课程版，附八份权重、实验材料和校验清单")
+    parser.add_argument("--adaptive", action="store_true", help="另存智能扩图版，保留课程版历史压缩包")
+    parser.add_argument("--pretrained", action="store_true", help="另存预训练扩图版，附本地微调所需权重")
     args = parser.parse_args()
+    if args.adaptive or args.pretrained:
+        args.course = True
     if args.course:
         args.expand = True
     if args.expand:
@@ -53,10 +57,14 @@ def main():
             raise ValueError(f"{mode} 权重与评估记录不符")
     files = set()
     patterns = INCLUDE + (("models/gravel_sr4.pt",) if args.hd else ())
-    if args.expand:
-        patterns += ("report/小组实验报告-PR6.docx", "presentation/小组答辩-PR6.pptx")
     if args.course:
         patterns += COURSE + WEIGHTS
+        if args.pretrained:
+            patterns += (PRIOR_FILE,)
+            if (ROOT / "models/ground_seams_v1.pt").is_file():
+                patterns += ("models/ground_seams_v1.pt",)
+    else:
+        patterns += MATERIALS
     if args.grass:
         patterns += ("models/grass_zeros.pt", "models/grass_circular.pt", "experiments/training/grass/*")
         if args.hd:
@@ -72,8 +80,10 @@ def main():
     if args.expand:
         dest = ROOT / "TextureTiles-PR6-地图扩充版.zip"
     if args.course:
-        dest = ROOT / "TextureTiles-PR9-课程完整版.zip"
-        check_models()
+        dest = ROOT / ("TextureTiles-智能扩图版.zip" if args.adaptive else "TextureTiles-PR9-课程完整版.zip")
+        if args.pretrained:
+            dest = ROOT / "TextureTiles-预训练扩图版.zip"
+        check_models(args.pretrained)
     # A failed build must not destroy an earlier working package.
     with TemporaryDirectory(dir=ROOT) as tmp:
         candidate = Path(tmp) / dest.name

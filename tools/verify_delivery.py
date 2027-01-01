@@ -8,11 +8,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "delivery-manifest.json"
+PRIOR_FILE = "models/ground_prior_v1.pt"
 WEIGHTS = tuple(f"models/{mat}_{kind}.pt" for mat in ("grass", "gravel")
                 for kind in ("zeros", "circular", "sr4")) + (
                     "models/gravel/zeros.pt", "models/gravel/circular.pt")
-COURSE = ("report/小组实验报告-PR9.docx", "presentation/小组答辩-PR9.pptx",
-          "docs/验收指南.md", "验证交付.cmd", "experiments/validation_pr9.json")
+MATERIALS = ("report/自主实验项目报告-教师模板版.docx", "presentation/小组答辩-PR9.pptx")
+COURSE = (*MATERIALS, "docs/验收指南.md", "验证交付.cmd", "experiments/validation_pr9.json")
 REQUIRED = (*WEIGHTS, *COURSE, "app.py", "启动演示.cmd", "requirements.txt", "tests/run_tests.py",
             "web/holdout/index.json", "data/validation_demo/map.png", "web/browser_selftest.html")
 
@@ -37,7 +38,7 @@ def check_files(root):
     return len(entries)
 
 
-def check_models():
+def check_models(pretrained=False):
     """Require actual inference on all model paths, including the A reference."""
     sys.path.insert(0, str(ROOT))
     from src import a_model, a_model_texturenet
@@ -51,6 +52,14 @@ def check_models():
     for mode in ("zeros", "circular"):
         if a_model_texturenet.generate_texture("gravel", 2026, mode).size != (128, 128):
             raise ValueError(f"A {mode} 推理失败")
+    if pretrained:
+        import numpy as np
+        from training.expand import GroundFill, read_prior
+        model = GroundFill()
+        model.body.load_state_dict(read_prior(ROOT / PRIOR_FILE)[0])
+        result = model.eval().restore(np.zeros((32, 32, 3), np.uint8), np.eye(32, dtype=bool))
+        if result.shape != (32, 32, 3) or not np.isfinite(result).all():
+            raise ValueError("扩图预训练权重推理失败")
 
 
 def main():
@@ -63,8 +72,9 @@ def main():
     try:
         print(f"清单校验通过，共 {check_files(ROOT)} 个文件。", flush=True)
         if not args.files_only:
-            check_models()
-            print("八份权重推理通过。", flush=True)
+            pretrained = (ROOT / PRIOR_FILE).is_file()
+            check_models(pretrained)
+            print("九份权重推理通过。" if pretrained else "八份权重推理通过。", flush=True)
         if args.test:
             subprocess.run([sys.executable, "tests/run_tests.py", "--strict"], cwd=ROOT, check=True)
     except (OSError, ValueError, ImportError, RuntimeError, subprocess.CalledProcessError) as exc:

@@ -37,6 +37,7 @@
             <div class="samples" role="group" aria-labelledby="sampleTitle">
               <button type="button" id="grass">草地</button>
               <button type="button" id="gravel">碎石</button>
+              <button type="button" id="wood">木纹</button>
               <button type="button" id="brick">砖墙</button>
               <button type="button" id="road">道路</button>
               <button type="button" id="noisy">带噪直路</button>
@@ -54,7 +55,9 @@
               <h3 id="styleTitle">扩图方式</h3>
               <label><input type="checkbox" id="pixel"> 像素风保色</label>
             </div>
-            <div class="options" role="group" aria-labelledby="styleTitle">
+            <div class="options methods" role="group" aria-labelledby="styleTitle">
+              <button type="button" data-method-mode="auto" aria-pressed="false">智能优选</button>
+              <button type="button" data-method-mode="pretrained" aria-pressed="false">预训练微调</button>
               <button type="button" data-method-mode="texture" aria-pressed="true">自然纹理</button>
               <button type="button" data-method-mode="structure" aria-pressed="false">结构延续</button>
             </div>
@@ -147,6 +150,18 @@
             <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 PNG
           </a>
         </div>
+        <details id="selection" hidden>
+          <summary><strong>智能优选</strong><span id="selectionTitle"></span></summary>
+          <p id="selectionScope" class="help"></p>
+          <div class="score-wrap">
+            <table aria-label="在样本内部试扩的误差，各项越小越好">
+              <thead><tr><th scope="col">候选方法</th><th scope="col">综合误差</th><th scope="col">像素误差</th>
+                <th scope="col">结构误差</th><th scope="col">色差</th><th scope="col">梯度误差</th><th scope="col">接缝差</th><th scope="col">连续性误差</th><th scope="col">重复率差</th></tr></thead>
+              <tbody id="candidateRows"></tbody>
+            </table>
+          </div>
+          <p class="help">综合误差越小越好，图案结构占 30%，其余六项合占 70%。路面重合度达到 93% 时优先保持道路形状。误差在最低值的 1.15 倍内时，优先延续检测到的斜线或道路出口。几何规律还需在完整样本中复核。</p>
+        </details>
         <section id="validationReport" aria-labelledby="reportTitle" hidden>
           <div class="row">
             <h2 id="reportTitle">外围验证结果</h2>
@@ -219,7 +234,7 @@
         </dl>
       </article>
     </template>
-    <p class="footnote">自然纹理适合草地、碎石等连续地面。结构延续适合直路和规则砖缝，无法推断转弯、岔路或房间布局。草地取自 ambientCG Grass 004（CC0），道路和砖墙为程序绘制的测试图。</p>
+    <p class="footnote">上传图片默认智能优选。连续地面、横竖木纹、规则砖缝和简单道路较适合扩充，遮挡、斜交路口和房间布局仍可能失真。草地取自 ambientCG Grass 004（CC0），木纹、道路和砖墙为程序绘制的测试图。</p>
   </main>
 </div>
 <script src="/static/expand_structure.js"></script>
