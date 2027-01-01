@@ -10,7 +10,7 @@ import torch
 from PIL import Image
 
 from .config import MATERIALS, MODEL_DIR, MODES, SEED_MAX
-from .generator import Generator, VERSION, seed_noise, to_image
+from .generator import Generator, VERSION, inference_device, seed_noise, to_image
 from .hashing import sha256_file
 
 MODEL_LABEL = "多尺度卷积生成器"
@@ -46,7 +46,15 @@ def load_model(mode, material="gravel"):
         raise ValueError("训练图与权重记录不匹配，请用当前参考图重新训练")
     net = Generator(mode, settings["grayscale"])
     net.load_state_dict(data["state_dict"])
-    return net.eval(), settings
+    return net.eval().to(inference_device()), settings
+
+
+def device_info(material):
+    """报告已经加载的网络所在的设备，避免把训练记录当作当前硬件。"""
+    net, _ = load_model("circular", material)
+    device = next(net.parameters()).device
+    name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
+    return device.type, name
 
 
 def model_version(material):
@@ -66,4 +74,6 @@ def generate_texture(material: str, seed: int, mode: str = "circular") -> Image.
     if type(seed) is not int or not 0 <= seed <= SEED_MAX:
         raise ValueError("需要 32 位无符号整数种子")
     net, _ = load_model(mode, material)
-    return to_image(net(seed_noise(seed)))
+    device = next(net.parameters()).device
+    # 继续用 CPU 的种子序列，保证切换设备后得到相同的输入噪声。
+    return to_image(net([level.to(device) for level in seed_noise(seed)]))

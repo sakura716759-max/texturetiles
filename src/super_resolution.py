@@ -6,7 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .config import MATERIALS, MODEL_DIR
-from .generator import to_image
+from .generator import inference_device, to_image
 from .hashing import sha256_file
 
 SCALE = 4
@@ -84,7 +84,7 @@ def load_sr(material="gravel"):
         raise ValueError("高清权重版本或参考照片不匹配")
     model = TextureSR(channels=MATERIALS[material]["channels"])
     model.load_state_dict(data["state_dict"])
-    return model.eval()
+    return model.eval().to(inference_device())
 
 
 @torch.inference_mode()
@@ -96,5 +96,7 @@ def enhance(image, seed, material="gravel"):
     low = low[:, :MATERIALS[material]["channels"]].contiguous()
     noise = torch.randn(1, 1, image.height * SCALE, image.width * SCALE,
                         generator=torch.Generator().manual_seed(seed))
-    high = load_sr(material).periodic(low, noise)
+    model = load_sr(material)
+    device = next(model.parameters()).device
+    high = model.periodic(low.to(device), noise.to(device))
     return to_image(high.expand(-1, 3, -1, -1))

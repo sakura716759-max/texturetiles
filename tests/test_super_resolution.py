@@ -37,9 +37,11 @@ class SuperResolutionTests(unittest.TestCase):
         from src.super_resolution import load_sr
         with torch.inference_mode():
             net = load_sr()
+            device = next(net.parameters()).device
+            self.assertEqual(device.type, "cuda" if torch.cuda.is_available() else "cpu")
             rng = torch.Generator().manual_seed(1)
-            low = torch.rand(1, 1, 20, 20, generator=rng)
-            noise = torch.randn(1, 1, 80, 80, generator=rng)
+            low = torch.rand(1, 1, 20, 20, generator=rng).to(device)
+            noise = torch.randn(1, 1, 80, 80, generator=rng).to(device)
             tiled = net(low.repeat(1, 1, 3, 3), noise.repeat(1, 1, 3, 3))
             torch.testing.assert_close(net.periodic(low, noise), tiled[..., 80:160, 80:160],
                                        atol=1e-5, rtol=1e-5)

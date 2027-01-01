@@ -77,10 +77,14 @@ function setModelStatus(model) {
   const ready = Boolean(model.available);
   els.modelPill.classList.toggle("is-ready", ready);
   els.modelPill.classList.toggle("is-placeholder", !ready);
-  els.modelPillText.textContent = ready ? "模型已就绪" : "当前使用联调占位";
+  const gpu = ready && model.device === "cuda";
+  els.modelPillText.textContent = ready
+    ? (gpu ? "GPU · CUDA" : model.device === "cpu" ? "CPU" : "模型已就绪")
+    : "当前使用联调占位";
   els.backendBanner.classList.toggle("is-warning", !ready);
   els.backendBanner.classList.toggle("is-ready", ready);
-  els.backendBanner.textContent = (ready ? model.label + "。" : "当前显示的不是 AI 生成结果。") + model.note;
+  const device = gpu ? model.device_name + " · " : "";
+  els.backendBanner.textContent = (ready ? device + model.label + "。" : "当前显示的不是 AI 生成结果。") + model.note;
   if (ready && model.hd_error) els.backendBanner.textContent += " " + model.hd_error + "，当前仅支持原版。";
 }
 

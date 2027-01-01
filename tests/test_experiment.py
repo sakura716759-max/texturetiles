@@ -71,7 +71,28 @@ class NetworkTests(unittest.TestCase):
 @unittest.skipUnless(all((config.MODEL_DIR / f"gravel_{m}.pt").exists()
                          for m in config.MODES), "需两套权重")
 class IntegrationTests(unittest.TestCase):
-    def test_cpu_determinism_and_diversity(self):
+    def test_device_matches_loaded_models(self):
+        import torch
+        from src.a_model import load_model
+        from src.super_resolution import load_sr
+        expected = "cuda" if torch.cuda.is_available() else "cpu"
+        for material in ("gravel", "grass"):
+            status = inference.model_status(material)
+            if not status["available"]:
+                self.assertEqual(material, "grass")
+                self.assertIsNone(status["device"])
+                continue
+            self.assertEqual(status["device"], expected)
+            for mode in config.MODES:
+                network, _ = load_model(mode, material)
+                device = next(network.parameters()).device
+                self.assertEqual(device.type, expected)
+                name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
+                self.assertEqual(status["device_name"], name)
+            if status["hd_available"]:
+                self.assertEqual(next(load_sr(material).parameters()).device, device)
+
+    def test_determinism_and_diversity(self):
         from src.a_model import generate_texture
         self.assertTrue(inference.model_status()["available"])
         for mode in config.MODES:

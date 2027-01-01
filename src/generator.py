@@ -1,4 +1,4 @@
-"""生成器和噪声采样。训练和 CPU 推理使用完全相同的网络定义。"""
+"""生成器和噪声采样。训练与推理共用网络定义。"""
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -9,6 +9,15 @@ from .config import IMAGE_SIZE, MODES
 VERSION = "gravel-v1"
 SCALES = (32, 64, IMAGE_SIZE)
 NOISE_CHANNELS = 8
+
+
+def inference_device():
+    """模型加载时选择设备。没有可用的 NVIDIA 显卡时保持 CPU 兼容。"""
+    if not torch.cuda.is_available():
+        return torch.device("cpu")
+    # 不同尺寸的卷积可能选择不同的 TF32 算法。用 FP32 保持周期扩边与整图卷积一致。
+    torch.backends.cudnn.allow_tf32 = False
+    return torch.device("cuda")
 
 
 def sample_noise(rng, batch=1, device="cpu"):

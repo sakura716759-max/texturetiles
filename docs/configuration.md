@@ -9,7 +9,24 @@
 | `requirements.txt` | 应用、模型推理、训练、评估和绘图 | NumPy、Pillow、PyTorch 2.8.0、torchvision 0.23.0、Matplotlib |
 | `requirements-tools.txt` | 仅重生成历史 Word / PPT / Excel 材料 | python-docx 1.2.0、python-pptx 1.0.2、openpyxl 3.1.5 |
 
-推荐 64 位 Python 3.11–3.13。`torch==2.8.0` 与 `torchvision==0.23.0` 是记录实验时的配套版本；若改用 CPU 构建或更新版本，应确保二者兼容并重跑测试。只使用已训练权重跑界面时，不需要联网、VGG16 或 GPU；本脚本的默认推理设备是 CPU。
+推荐 64 位 Python 3.11–3.13。贴图生成、4 倍超分和自然纹理扩充会优先使用 CUDA，没有可用的 CUDA 设备时自动使用 CPU。结构延续的几何计算、图像拼接与 PNG 编码仍在 CPU 上执行。
+
+### Windows 与 NVIDIA 显卡
+
+本机配置使用 Python 3.12、PyTorch 2.8.0 和 torchvision 0.23.0 的 CUDA 12.8 构建。已经配置好时直接双击「启动演示.cmd」。重新配置时请先关闭项目的运行进程，在项目根目录用 PowerShell 执行以下命令。已有 `.venv` 时跳过第一行。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.8.0+cu128 torchvision==0.23.0+cu128
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+.\.venv\Scripts\python.exe app.py
+```
+
+首页右上角显示「GPU · CUDA」或「CPU」。绿色提示条会标明实际加载生成器的显卡型号，也可查看 `/api/health` 中的 `model.device` 和 `model.device_name`。在不同设备上使用同一个种子时，生成器沿用相同的输入噪声，浮点运算仍可能造成少量像素差异。扩图已训练的权重也可以直接加载到显卡上，首次上传新图才需要训练。
+
+### 常规安装
 
 ```powershell
 # 在仓库根目录；完整说明见 README.md 的“本地运行”

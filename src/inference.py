@@ -108,9 +108,12 @@ def model_status(material=config.DEFAULT_MATERIAL) -> dict:
     """返回可供页面展示的模型接入状态。"""
     module, error = _model_for(material)
     available = module is not None
+    device, device_name = None, None
     if available:
         label = getattr(module, "MODEL_LABEL", "多尺度卷积生成器")
         version = _version(module, material)
+        if hasattr(module, "device_info"):
+            device, device_name = module.device_info(material)
         note = "已接入两套训练权重，点击“三组对照”即可同时查看两版结果和参考图。"
     else:
         label = "未加载整合版模型"
@@ -119,6 +122,8 @@ def model_status(material=config.DEFAULT_MATERIAL) -> dict:
     sr_error = _sr_error(material) if available else "需要先加载两套生成器权重"
     return {
         "available": available,
+        "device": device,
+        "device_name": device_name,
         "hd_available": sr_error is None,
         "hd_error": sr_error,
         "label": label,
